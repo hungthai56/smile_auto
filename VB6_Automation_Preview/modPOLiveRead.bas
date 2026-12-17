@@ -105,7 +105,7 @@ Public Function OpenPOReadConnection(ByVal dsn As String, ByVal db As String, By
     Exit Function
 Failed:
     password = ""
-    If Err.Number = vbObjectError + 973 Then
+    If Err.Number = vbObjectError + 973 Or Err.Number = vbObjectError + 1150 Then
         diagnostic = Err.Description
     Else
         diagnostic = SafeAdoDiagnostic(cn, Err.Number)

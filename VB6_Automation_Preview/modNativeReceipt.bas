@@ -15,6 +15,25 @@ End Function
 Private Function SQuote(ByVal v As String) As String
     SQuote = "N'" & Replace(v, "'", "''") & "'"
 End Function
+Private Function HeaderIdentities(ByVal cn As Object, ByVal hotel As String, ByVal vendor As String) As Object
+    Dim rs As Object, ids As Object, scope As String, q As String, n As Long
+    Set ids = CreateObject("Scripting.Dictionary")
+    scope = " WHERE HotelID=" & SQuote(hotel) & " AND VendorCode=" & vendor
+    q = "SELECT TOP 20001 SeqText FROM (SELECT CONVERT(varchar(20),VSeq) AS SeqText FROM dbo.tmpReceivingHeader" & scope & " UNION SELECT CONVERT(varchar(20),VSeq) FROM dbo.ReceivingHeader" & scope & ") AS s"
+    Set rs = cn.Execute(q)
+    Do Until rs.EOF
+        n = n + 1
+        If n > 20000 Then
+            rs.Close
+            Err.Raise vbObjectError + 1140, , "Too many existing vouchers to verify a new test."
+        End If
+        ids.Add RcvField(rs, "SeqText"), True
+        rs.MoveNext
+    Loop
+    rs.Close
+    Set HeaderIdentities = ids
+End Function
+
 Private Sub NoReceiptHistory(ByVal cn As Object, ByVal po As Long)
     Dim rs As Object
     Set rs = cn.Execute("SELECT (SELECT COUNT(*) FROM dbo.tmpReceivingDetail WHERE IPONo=" & CStr(po) & ")+(SELECT COUNT(*) FROM dbo.ReceivingDetail WHERE IPONo=" & CStr(po) & ") AS n")
@@ -27,17 +46,18 @@ Private Sub NoReceiptHistory(ByVal cn As Object, ByVal po As Long)
 End Sub
 
 ' Native Smile performs the save under its own logged-in user. No direct SQL mutation.
-Public Function NativeReceive(ByVal po As Long, ByVal hotel As String, ByVal vendor As String, ByVal originalDate As String, ByVal vendorGlyph As String, ByVal vdate As String, ByVal idate As String, ByVal descGlyph As String, ByVal seri As String, ByVal invoice As String, ByVal items As Collection) As String
+Public Function NativeReceive(ByVal po As Long, ByVal hotel As String, ByVal vendor As String, ByVal originalDate As String, ByVal vendorGlyph As String, ByVal vdate As String, ByVal idate As String, ByVal descGlyph As String, ByVal seri As String, ByVal invoice As String, ByVal items As Collection, Optional ByVal allowExisting As Boolean = False) As String
     Dim cn As Object, rs As Object, lookup As Object, item As Object, code As String, q As String
     Dim processes As Object, proc As Object, nativePid As Long, fs As Object, sh As Object, ps As String, script As String, rc As Long
     Dim qty As Variant, price As Variant, voucher As String, seq As String, why As String
+    Dim beforeHeaders As Object, newHeaders As Object, newLinked As Object, rowData As Variant, key As Variant, candidate As String, scanned As Long
     On Error GoTo Failed
     If po <= 0 Or Not ValidHotelCode(hotel) Then Err.Raise vbObjectError + 1140, , "Invalid PO/hotel."
     If Len(vendor) < 1 Or Len(vendor) > 9 Or vendor Like "*[!0-9]*" Then Err.Raise vbObjectError + 1140, , "Invalid vendor."
     If Not SQLSessionOpen() Or StrComp(SessionHotel(), hotel, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 1140, , "Connect to correct hotel."
     Set cn = CurrentSQLConnection()
     RequirePOHotel cn, po, hotel
-    NoReceiptHistory cn, po
+    If Not allowExisting Then NoReceiptHistory cn, po
     Set rs = ReadPOHeader(cn, po)
     If rs.EOF Then Err.Raise vbObjectError + 1140, , "PO missing."
     If Trim$(RcvField(rs, "VendorCode")) <> vendor Or Not NameCandidate(vendorGlyph, RcvField(rs, "VendorName")) Or RcvField(rs, "PODate") <> originalDate Then Err.Raise vbObjectError + 1140, , "Vendor/date mismatch."
@@ -58,7 +78,10 @@ Public Function NativeReceive(ByVal po As Long, ByVal hotel As String, ByVal ven
         If StrComp(RcvField(rs, "HotelID"), hotel, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 1140, , "PO line hotel mismatch."
         If IsNull(rs.Fields("ReceivedQty").Value) Or IsNull(rs.Fields("Qty").Value) Or IsNull(rs.Fields("Price").Value) Then Err.Raise vbObjectError + 1140, , "PO quantity unknown."
         If Not ParsePlanDecimal(CStr(item("qty")), qty) Or Not ParsePlanDecimal(CStr(item("price")), price) Then Err.Raise vbObjectError + 1140, , "Invalid quantity/price."
-        If CDec(rs.Fields("ReceivedQty").Value) <> 0 Or CDec(rs.Fields("Qty").Value) <> qty Or CDec(rs.Fields("Price").Value) <> price Then Err.Raise vbObjectError + 1140, , "Native bridge supports full unedited PO quantity and price only."
+        If Not allowExisting Then
+            If CDec(rs.Fields("ReceivedQty").Value) <> 0 Then Err.Raise vbObjectError + 1140, , "PO already received; use explicit existing-PO test."
+        End If
+        If CDec(rs.Fields("Qty").Value) <> qty Or CDec(rs.Fields("Price").Value) <> price Then Err.Raise vbObjectError + 1140, , "Native bridge supports unedited PO quantity and price only."
         lookup.Remove code
         rs.MoveNext
     Loop
@@ -79,21 +102,53 @@ Public Function NativeReceive(ByVal po As Long, ByVal hotel As String, ByVal ven
     ps = Environ$("SystemRoot") & "\System32\WindowsPowerShell\v1.0\powershell.exe"
     script = fs.BuildPath(App.Path, "tools\native_receiving_bridge.ps1")
     If Not fs.FileExists(script) Then Err.Raise vbObjectError + 1140, , "Missing native bridge. Pull source."
-    NoReceiptHistory cn, po
+    If Not allowExisting Then NoReceiptHistory cn, po
+    ' Snapshot existing identities so an old receipt can never be reported as new.
+    Set beforeHeaders = HeaderIdentities(cn, hotel, vendor)
     rc = sh.Run(NQuote(ps) & " -NoLogo -NoProfile -File " & NQuote(script) & " -NativePid " & CStr(nativePid) & " -PO " & CStr(po) & " -Hotel " & hotel & " -Vendor " & vendor & " -VendorHex " & NativeHex(vendorGlyph) & " -VDate " & vdate & " -IDate " & idate & " -DescHex " & NativeHex(descGlyph) & " -SeriHex " & NativeHex(seri) & " -InvoiceHex " & NativeHex(invoice), 1, True)
-    ' A bridge exit code never proves a save. Check SQL.
-    q = "SELECT TOP 2 CONVERT(varchar(20),h.VSeq) AS SeqText,h.VNo,h.VDate,h.VDesc FROM dbo.tmpReceivingHeader h WHERE h.HotelID=" & SQuote(hotel) & " AND h.VendorCode=" & vendor & " AND EXISTS(SELECT 1 FROM dbo.tmpReceivingDetail d WHERE d.CheckNo=h.VSeq AND d.HotelID=h.HotelID AND d.IPONo=" & CStr(po) & ")"
+    ' A bridge exit code never proves a save. Compare with the before snapshot.
+    Set newHeaders = CreateObject("Scripting.Dictionary")
+    Set newLinked = CreateObject("Scripting.Dictionary")
+    q = "SELECT TOP 20001 CONVERT(varchar(20),h.VSeq) AS SeqText,h.VNo,h.VDate,h.VDesc,CASE WHEN EXISTS(SELECT 1 FROM dbo.tmpReceivingDetail d WHERE d.CheckNo=h.VSeq AND d.HotelID=h.HotelID AND d.IPONo=" & CStr(po) & ") THEN 1 ELSE 0 END AS LinkedPO FROM dbo.tmpReceivingHeader h WHERE h.HotelID=" & SQuote(hotel) & " AND h.VendorCode=" & vendor
     Set rs = cn.Execute(q)
-    If rs.EOF Then
-        rs.Close
-        NativeReceive = "No linked voucher found. Check original Smile before retrying. Bridge code: " & CStr(rc)
+    Do Until rs.EOF
+        scanned = scanned + 1
+        If scanned > 20000 Then Err.Raise vbObjectError + 1140, , "Too many vouchers to verify; inspect Smile."
+        candidate = RcvField(rs, "SeqText")
+        If Not beforeHeaders.Exists(candidate) Then
+            If newHeaders.Exists(candidate) Then Err.Raise vbObjectError + 1140, , "Ambiguous new voucher identity."
+            rowData = Array(RcvField(rs, "VNo"), RcvField(rs, "VDate"), RcvField(rs, "VDesc"))
+            newHeaders.Add candidate, rowData
+            If RcvField(rs, "LinkedPO") = "1" Then newLinked.Add candidate, rowData
+        End If
+        rs.MoveNext
+    Loop
+    rs.Close: Set rs = Nothing
+    If newLinked.Count = 0 Then
+        If newHeaders.Count = 1 Then
+            For Each key In newHeaders.Keys
+                rowData = newHeaders.Item(key)
+                If CStr(rowData(1)) = vdate And StrComp(CStr(rowData(2)), descGlyph, vbBinaryCompare) = 0 Then
+                    NativeReceive = "New header candidate: " & CStr(rowData(0)) & " (VSeq " & CStr(key) & "). PO not linked. Check original Smile and delete only this test voucher if confirmed."
+                    Exit Function
+                End If
+            Next key
+        End If
+        NativeReceive = "No verified new PO receipt. Smile may reject a fully received PO. Check original Smile before retrying. Bridge code: " & CStr(rc)
         Exit Function
     End If
-    voucher = RcvField(rs, "VNo"): seq = RcvField(rs, "SeqText")
-    If RcvField(rs, "VDate") <> vdate Or StrComp(RcvField(rs, "VDesc"), descGlyph, vbBinaryCompare) <> 0 Then GoTo Review
-    rs.MoveNext
-    If Not rs.EOF Then GoTo Review
-    rs.Close: Set rs = Nothing
+    If newLinked.Count <> 1 Or newHeaders.Count <> 1 Then
+        NativeReceive = "Multiple new vouchers detected. Inspect original Smile; no unique result accepted."
+        Exit Function
+    End If
+    For Each key In newLinked.Keys
+        seq = CStr(key): rowData = newLinked.Item(key)
+    Next key
+    voucher = CStr(rowData(0))
+    If CStr(rowData(1)) <> vdate Or StrComp(CStr(rowData(2)), descGlyph, vbBinaryCompare) <> 0 Then
+        NativeReceive = "New linked voucher candidate: " & voucher & ". Header mismatch. Review original Smile."
+        Exit Function
+    End If
     If Len(seq) < 1 Or Len(seq) > 19 Or seq Like "*[!0-9]*" Then Err.Raise vbObjectError + 1140, , "Invalid voucher sequence."
     Set lookup = CreateObject("Scripting.Dictionary")
     For Each item In items
@@ -113,11 +168,11 @@ Public Function NativeReceive(ByVal po As Long, ByVal hotel As String, ByVal ven
     Loop
     If lookup.Count <> 0 Then GoTo Review
     rs.Close
-    NativeReceive = "Voucher " & voucher & " | PO " & CStr(po) & vbCrLf & "SQL matches date, description, item codes, quantities and prices. Check invoice, warehouse, unit and tax in original Smile."
+    NativeReceive = "New linked voucher candidate " & voucher & " | PO " & CStr(po) & vbCrLf & "SQL matches date, description, item codes, quantities and prices. Confirm ownership and invoice, warehouse, unit and tax in original Smile; no posting performed by this bridge."
     Exit Function
 Review:
     rs.Close
-    NativeReceive = "Voucher found: " & voucher & ". SQL comparison incomplete or mismatch. Review original Smile; do not retry."
+    NativeReceive = "New voucher candidate: " & voucher & ". SQL comparison incomplete or mismatch. Review original Smile; do not retry."
     Exit Function
 Failed:
     why = Err.Description

@@ -1,0 +1,21 @@
+# Local dependencies, output and hotel data
+.venv/
+__pycache__/
+*.pyc
+*.twinproj
+*.exe
+*.dll
+*.ocx
+*.bak
+*.log
+*.pdf
+*.xlsx
+*.xls
+*.zip
+*.env
+*.mdf
+*.ldf
+*.trn
+*.trial
+reference.json
+SQL_*.json

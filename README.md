@@ -1,15 +1,9 @@
-# smile_auto
+# Smile Auto v0.9.16
 
-## v0.9.15.1 — twinBASIC compile hotfix
+Active Win32 twinBASIC / VB6-compatible receiving project. SQL is read only. The new **Phieu thu / Chinh sua** action opens a local simulator for a parsed PDF, including PO with existing receiving history. It does not create a voucher in Smile BO. The simulator edits voucher/invoice dates, description, invoice series/number, warehouse, unit, quantity and unit price. Line amounts and total before tax recalculate. Save/load/delete apply only to the local trial file under `%LOCALAPPDATA%\SmileAutoTrial`. The typed warehouse is not validated against the SQL warehouse master. No automatic posting.
 
-The hotfix renames the form-level PO ID array from `mId` to `mPOIds` to avoid ambiguity with the BASIC `Mid` statement. This is a source-level fix; Windows compilation remains to be verified. All SQL operations remain read-only.
+1. Run `VB6_Automation_Preview/SETUP_PDF_ENGINE.bat`.
+2. Import `VB6_Automation_Preview/SmileBO_Automation_Preview.vbp` in twinBASIC Win32. Save the imported project in the same folder; reimport after pulling updated VBP source.
+3. Connect to the correct hotel using a SELECT-only account, choose PDF, and open the trial editor.
 
-To apply to an existing extracted v0.9.15 source tree:
-
-```powershell
-py -3 hotfixes/v0.9.15.1.py "C:\path\to\SmileBO_Recovery_v0.9.15"
-```
-
-Reimport `VB6_Automation_Preview/SmileBO_Automation_Preview.vbp` into twinBASIC Win32, or apply the same identifier rename to the existing imported project.
-
-Only the incremental hotfix is currently stored here. The full project has not been published because this repository is public. Before uploading the full active source, change repository visibility to Private and ensure you have rights to store the recovered code. Never commit SQL exports, credentials, real PO documents or original vendor binaries.
+The legacy placeholder forms are retained because the VBP references them. No original binaries, database exports, real PO fixtures or old reports are included. Windows compilation still requires validation. Do not use this release for real receiving or accounting writes.

@@ -464,7 +464,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
     Set mItems = New Collection
     mPO = CStr(AutoPOId(d.OrderNo)): mHotel = hotel: mVendor = vendor: mStatus = status
     If Not ValidHotelCode(mHotel) Then Err.Raise vbObjectError + 1021, , "Invalid hotel."
-    lblContext.Caption = "Receipt editor | PO " & mPO & " | " & mHotel & " | " & vendor & " - " & d.VendorUnicode & vbCrLf & "Original audit: " & AutoStatusText(status) & " | No SQL save."
+    lblContext.Caption = "Receipt editor | PO " & mPO & " | " & mHotel & " | " & vendor & " - " & d.VendorUnicode & vbCrLf & "Original audit: " & AutoStatusText(status) & " | " & DecodeUnicodeHex("0043006801B00061002000741EA1006F00200070006800691EBF00750020006D1EDB0069")
     mOrderDate = d.OrderDate: mVendorGlyph = d.VendorGlyph
     txtVDate.Text = d.OrderDate: txtIDate.Text = d.OrderDate
     txtDesc.Text = description: txtSeri.Text = seri: txtInvoice.Text = invoice
@@ -571,10 +571,12 @@ Private Sub ShowItem(ByVal selected As Long)
     LoadItemChoices item
     txtWarehouse.Text = CatalogDisplay(mLocations, CStr(item("warehouse")))
     txtUnit.Text = CatalogDisplay(mUnits, CStr(item("unit")))
-    If txtWarehouse.ListCount = 0 Or txtUnit.ListCount = 0 Then
-        lblNotice.Caption = "Catalog not verified. PDF text retained; no SQL save."
+    If mStatus = "EXISTING_HISTORY" Then
+        lblNotice.Caption = DecodeUnicodeHex("0050004F0020011100E30020006300F30020006C1ECB00630068002000731EED0020006E00681EAD0070002E0020004300681ECD006E00200050004F0020006D1EDB006900200063006801B000610020006E00681EAD0070002001111EC300200074007200E1006E006800200074007200F9006E006700200070006800691EBF0075002E")
+    ElseIf txtWarehouse.ListCount = 0 Or txtUnit.ListCount = 0 Then
+        lblNotice.Caption = DecodeUnicodeHex("0043006801B000610020007800E100630020006D0069006E0068002000640061006E00680020006D1EE500630020006B0068006F00200068006F1EB700630020011101A1006E002000761ECB0020007400ED006E0068002E0020004B00691EC3006D0020007400720061002000740072006F006E006700200053006D0069006C006500200042004F002E")
     Else
-        lblNotice.Caption = "Choose warehouse / item unit from SQL. No SQL save."
+        lblNotice.Caption = DecodeUnicodeHex("0043006801B000610020006C01B0007500200070006800691EBF0075002E002000421EA5006D0020004E00681EAD0070002000710075006100200053006D0069006C006500200042004F002001111EC30020007400681EF100630020006800691EC7006E002E")
     End If
     txtQty.Text = item("qty"): txtPrice.Text = item("price")
     txtAmount.Text = NumberText(ItemAmount(item))
@@ -650,7 +652,13 @@ Private Sub cmdApply_Click()
     g = AutoDescriptionGlyph(txtDesc.Text)
     g = CleanField(txtSeri.Text, 20, False): g = CleanField(txtInvoice.Text, 30, False)
     RenderItems mSelected
-    lblNotice.Caption = "Reviewed only. Native voucher creation is not yet available."
+    If mStatus = "EXISTING_HISTORY" Then
+        lblNotice.Caption = DecodeUnicodeHex("0050004F0020011100E30020006300F30020006C1ECB00630068002000731EED0020006E00681EAD0070002E0020004B006800F4006E0067002000741EA1006F00200074006800EA006D00200070006800691EBF0075002E")
+    ElseIf cmdNative.Enabled Then
+        lblNotice.Caption = DecodeUnicodeHex("011000E30020006B00691EC3006D0020007400720061002000641EEF0020006C00691EC70075002E00200043006801B000610020006C01B0007500200070006800691EBF0075002E002000421EA5006D0020004E00681EAD0070002000710075006100200053006D0069006C006500200042004F002E")
+    Else
+        lblNotice.Caption = DecodeUnicodeHex("004B00691EC3006D00200074007200610020006B1EBF00740020007100751EA3002000740072006F006E006700200053006D0069006C006500200042004F00200074007201B01EDB00630020006B006800690020007400681EED0020006C1EA10069002E")
+    End If
     Exit Sub
 Failed:
     MsgBox Err.Description, vbExclamation

@@ -7,7 +7,7 @@ Private mDB As String
 Private mHotel As String
 Private mUser As String
 Private mWindows As Boolean
-Public Const SmileDSN As String = "AMACC"
+Public Const SmileDSN As String = "SmileLocal"
 Public Const SmileDB As String = "SMILE_BO"
 
 Public Sub CloseSQLSession()
@@ -38,7 +38,7 @@ Public Sub StartSQLSession(ByVal dsn As String, ByVal db As String, ByVal hotel 
     If SQLSessionOpen() Then Err.Raise vbObjectError + 975, , "Disconnect the current SQL session first."
     hotel = UCase$(Trim$(hotel))
     If Not ValidHotelCode(hotel) Then Err.Raise vbObjectError + 975, , "Enter expected HotelID (for example GLT)."
-    If StrComp(dsn, SmileDSN, vbTextCompare) <> 0 Or StrComp(db, SmileDB, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 975, , "Use configured AMACC / SMILE_BO."
+    If StrComp(dsn, SmileDSN, vbTextCompare) <> 0 Or StrComp(db, SmileDB, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 975, , "Use configured SmileLocal / SMILE_BO."
     Dim cn As Object, rs As Object, why As String
     On Error GoTo Failed
     Set cn = OpenPOReadConnection(SmileDSN, SmileDB, windowsAuth, user, password)
@@ -148,7 +148,7 @@ Public Function SessionWindows() As Boolean
 End Function
 Public Function SQLSessionLabel() As String
     If SQLSessionOpen() Then
-        SQLSessionLabel = mDSN & " / " & mDB & " | Expected hotel: " & mHotel
+        SQLSessionLabel = mDSN & " / .\SQLEXPRESS / " & mDB & " | Hotel: " & mHotel & " | LOCAL TEST"
     Else
         SQLSessionLabel = "SQL: disconnected"
     End If

@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceiptTrial
-   Caption = "Smile Auto v0.9.21 - Receipt editor"
+   Caption = "Smile Auto v0.9.22 - Receipt editor"
    ClientWidth = 14600
    ClientHeight = 8640
    StartUpPosition = 2
@@ -411,6 +411,22 @@ Begin VB.Form frmReceiptTrial
          Strikethrough = 0
       EndProperty
    End
+   Begin VB.CommandButton cmdSaveLocal
+      Left = 3700
+      Top = 7920
+      Width = 6000
+      Height = 480
+      Caption = "Save local SQL trial"
+      BeginProperty Font
+         Name = "Segoe UI"
+         Size = 10
+         Charset = 0
+         Weight = 400
+         Underline = 0
+         Italic = 0
+         Strikethrough = 0
+      EndProperty
+   End
    Begin VB.CommandButton cmdClose
       Left = 11280
       Top = 7920
@@ -438,6 +454,7 @@ Private mItems As Collection
 Private mPO As String, mHotel As String, mVendor As String, mStatus As String
 Private mChanging As Boolean, mSelected As Long
 Private mAmountEdited As Boolean
+Private mSaveAttempted As Boolean
 Private mOrderDate As String, mVendorGlyph As String
 Private mLocations As Collection
 Private mUnits As Collection
@@ -446,6 +463,8 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
     Dim lines As Variant, f As Variant, a As Variant, k As Long, item As Object
     On Error GoTo Failed
     Set mItems = New Collection
+    mSaveAttempted = False
+    cmdSaveLocal.Enabled = True
     mPO = CStr(AutoPOId(d.OrderNo)): mHotel = hotel: mVendor = vendor: mStatus = status
     If Not ValidHotelCode(mHotel) Then Err.Raise vbObjectError + 1021, , "Invalid hotel."
     lblContext.Caption = "Receipt editor | PO " & mPO & " | " & mHotel & " | " & vendor & " - " & d.VendorUnicode & vbCrLf & "Original audit: " & AutoStatusText(status) & " | " & DecodeUnicodeHex("0043006801B00061002000741EA1006F00200070006800691EBF00750020006D1EDB0069")
@@ -459,11 +478,11 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
         Set item = CreateObject("Scripting.Dictionary")
         item.Add "name", CStr(f(1)): item.Add "unit", CStr(f(2)): item.Add "qty", CStr(f(3))
         item.Add "price", CStr(f(4)): item.Add "warehouse", CStr(f(6)): item.Add "code", ""
-        item.Add "originalUnit", CStr(f(2)): item.Add "originalWarehouse", CStr(f(6))
+        item.Add "originalUnit", CStr(f(2)): item.Add "originalWarehouse", CStr(f(6)): item.Add "lineid", ""
         If Not candidates Is Nothing Then
             If k + 1 <= candidates.Count Then
                 a = candidates.Item(k + 1)
-                item("code") = CStr(a(7))
+                item("code") = CStr(a(7)): item("lineid") = CStr(a(6))
                 If CStr(a(9)) <> "" And CStr(a(9)) <> "[NULL]" Then item("warehouse") = CStr(a(9))
             End If
         End If
@@ -629,9 +648,37 @@ Private Sub cmdApply_Click()
     g = AutoDescriptionGlyph(txtDesc.Text)
     g = CleanField(txtSeri.Text, 20, False): g = CleanField(txtInvoice.Text, 30, False)
     RenderItems mSelected
-    lblNotice.Caption = DecodeUnicodeHex("011000E30020006B00691EC3006D0020007400720061002000641EEF0020006C00691EC70075002E00200043006801B000610020006300F30020006300681EE900630020006E0103006E00670020006C01B000750020007400721EF100630020007400691EBF0070002E")
+    lblNotice.Caption = DecodeUnicodeHex("011000E30020006B00691EC3006D0020007400720061002E0020004300F30020007400681EC30020006C01B000750020007400681EED0020007600E0006F002000530051004C0020006C006F00630061006C002E")
     Exit Sub
 Failed:
+    MsgBox Err.Description, vbExclamation
+End Sub
+
+Private Sub cmdSaveLocal_Click()
+    Dim report As String, d As Date, id As Date, glyph As String, item As Object
+    Dim rawUnit As String, rawWarehouse As String, seri As String, invoice As String
+    If mSaveAttempted Then Exit Sub
+    On Error GoTo Failed
+    If Not ApplyItem() Then Exit Sub
+    d = ReceivingDate(txtVDate.Text): id = ReceivingDate(txtIDate.Text)
+    glyph = AutoDescriptionGlyph("[LOCAL TEST] " & txtDesc.Text)
+    seri = CleanField(txtSeri.Text, 20, False): invoice = CleanField(txtInvoice.Text, 30, False)
+    For Each item In mItems
+        rawUnit = CStr(item("unit")): rawWarehouse = CStr(item("warehouse"))
+        If InStr(rawUnit, " | ") > 0 Then rawUnit = Mid$(rawUnit, InStr(rawUnit, " | ") + 3)
+        If InStr(rawWarehouse, " | ") > 0 Then rawWarehouse = Mid$(rawWarehouse, InStr(rawWarehouse, " | ") + 3)
+        If StrComp(rawUnit, CStr(item("originalUnit")), vbTextCompare) <> 0 Or StrComp(rawWarehouse, CStr(item("originalWarehouse")), vbTextCompare) <> 0 Then
+            Err.Raise vbObjectError + 1150, , "Keep original PDF warehouse and unit for this first SQL trial."
+        End If
+    Next item
+    If MsgBox(DecodeUnicodeHex("004C01B0007500200070006800691EBF00750020007400681EED0020007400681EAD00740020007600E0006F002000530051004C002000450078007000720065007300730020006C006F00630061006C003F00200050006800691EBF00750020004C0054002D002C0020006B006800F4006E0067002000631EAD00700020006E00681EAD0074002000731ED10020006C01B01EE3006E006700200050004F002C0020006B006800F4006E00670020006700680069002000731ED5002E"), vbYesNo Or vbQuestion Or vbDefaultButton2) <> vbYes Then Exit Sub
+    mSaveAttempted = True: cmdSaveLocal.Enabled = False
+    report = SaveLocalReceiptTrial(CLng(mPO), mHotel, mVendor, mOrderDate, mVendorGlyph, d, id, glyph, seri, invoice, mItems)
+    lblNotice.Caption = report
+    MsgBox report, vbInformation
+    Exit Sub
+Failed:
+    lblNotice.Caption = Err.Description
     MsgBox Err.Description, vbExclamation
 End Sub
 
@@ -648,6 +695,7 @@ Private Sub Form_Load()
     lblAmount.Caption = DecodeUnicodeHex("0054006800E0006E00680020007400691EC1006E")
     cmdApply.Caption = DecodeUnicodeHex("004B00691EC3006D002000740072006100200070006800691EBF0075")
     cmdClose.Caption = DecodeUnicodeHex("011000F3006E0067")
+    cmdSaveLocal.Caption = DecodeUnicodeHex("004C01B000750020007400681EED0020007600E0006F002000530051004C0020006C006F00630061006C")
 End Sub
 
 Private Sub cmdClose_Click()

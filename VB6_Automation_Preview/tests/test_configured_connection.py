@@ -5,7 +5,7 @@ P=Path(__file__).resolve().parents[1]
 class ConfiguredConnection(unittest.TestCase):
     def test_dsn(self):
         s=(P/'modSQLSession.bas').read_text()
-        self.assertIn('SmileDSN As String = "AMACC"',s)
+        self.assertIn('SmileDSN As String = "SmileLocal"',s)
         self.assertIn('SmileDB As String = "SMILE_BO"',s)
         self.assertIn('OpenPOReadConnection(SmileDSN, SmileDB, False, "", "", True)',s)
         self.assertIn('Multiple HotelID values',s)

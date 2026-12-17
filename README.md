@@ -11,3 +11,11 @@ The experimental native UI automation route has been removed. The target is stan
 ## Existing development setup
 
 Run SETUP_PDF_ENGINE.bat once in VB6_Automation_Preview. Import SmileBO_Automation_Preview.vbp in twinBASIC Win32. The code has not been compiled or run against a live Windows/SQL instance in this development environment. Keep actual database exports, credentials and PO documents out of GitHub.
+
+## Direct transaction core
+
+`recovery/receipt_transaction.py` implements parameterized header/invoice/detail inserts, SQL-generated identities, optional InvTrnInfo, scoped PO row locks and ReceivedQty updates, and field-by-field readback, all on a dedicated SQL transaction. Default is rollback, not a production test (SQL identities and trigger effects may still be observable). The explicit commit API is for development only: the concrete NativeRules policy for Smile authentication, numbering, period/status, stock/unit, tax/FX, finish flags and native calculation procedures has not been recovered. No app entry point invokes this engine. Do not run it against production using fixture rules or assume a rollback is a substitute for a safe test environment.
+
+`recovery/native_context.py` reads the native GlobPara INVPeriod and JType numbering configuration, and can query metadata for UpdateReceivingHeader1 and sp_UpdateAmounttmpReceivingHeader. It does not allocate voucher numbers or read passwords. The JType fields and period key were identified in SMILEINV.dll; actual configuration values and branching remain unverified.
+
+Local verification: 16 Python unit tests passed against synthetic cursor/connection objects, covering transaction flow, rollback, duplicate numbering, fully received PO, readback mismatch, missing rules and uncertain commit; all 86 mapped header/invoice/detail columns were compared with the supplied SQL schema. No live SQL execution or Windows compile. Run `python -m unittest discover -s recovery` for these development tests. The former UI automation route remains removed.

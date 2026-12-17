@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmPOLive
-   Caption = "Smile BO v0.9.21 - SQL session / PO"
+   Caption = "Smile BO v0.9.22 - SQL session / PO"
    ClientWidth = 10800
    ClientHeight = 8900
    StartUpPosition = 2
@@ -37,7 +37,7 @@ Begin VB.Form frmPOLive
       Top = 300
       Width = 4300
       Height = 360
-      Text = "AMACC"
+      Text = "SmileLocal"
    End
    Begin VB.TextBox txtDB
       Left = 2200
@@ -84,7 +84,7 @@ Begin VB.Form frmPOLive
       Top = 2700
       Width = 10000
       Height = 420
-      Caption = "Authorized SQL read-only account (not Smile login)"
+      Caption = "Authorized SQL access to local copy (not Smile login)"
    End
    Begin VB.CommandButton cmdQuery
       Left = 6700
@@ -165,7 +165,7 @@ Public Sub ConnectOnly(Optional ByVal autoReason As String = "")
     cmdQuery.Enabled = True
     lblPO.Caption = "Select expected HotelID; actual PO hotel checked on each query."
     txtResult.Font.Name = "Segoe UI"
-    txtResult.Text = "One-time SQL setup. Use an authorized read-only account, not the Smile password." & vbCrLf & autoReason
+    txtResult.Text = "One-time SQL setup. Use an authorized SQL account on the local copy, not the Smile password." & vbCrLf & autoReason
     PrepareSessionControls
     Me.Show vbModal
 End Sub
@@ -252,7 +252,7 @@ Private Sub cmdQuery_Click()
     Set mRows = Nothing
     cmdDraft.Enabled = False
     If chkReadOnly.Value <> 1 Then
-        MsgBox "Confirm authorized SQL read-only access.", vbExclamation
+        MsgBox "Confirm authorized SQL access to the local copy.", vbExclamation
         Exit Sub
     End If
     mBusy = True

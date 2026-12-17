@@ -14,5 +14,5 @@ class CatalogSource(unittest.TestCase):
         self.assertIn('Begin VB.ComboBox txtUnit',s)
         self.assertIn('LoadItemChoices item',s)
         self.assertIn('CatalogDisplay(mUnits',s)
-        self.assertIn('Native voucher creation is not yet available',s)
+        self.assertIn('SaveLocalReceiptTrial(',s)
 if __name__=='__main__': unittest.main()

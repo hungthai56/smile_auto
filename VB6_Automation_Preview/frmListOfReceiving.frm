@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmListOfReceiving
-   Caption = "Smile BO v0.9.17 - List Of Receiving"
+   Caption = "Smile BO v0.9.18 - List Of Receiving"
    ClientWidth = 12840
    ClientHeight = 9480
    StartUpPosition = 2
@@ -297,7 +297,7 @@ Begin VB.Form frmListOfReceiving
       Top = 8700
       Width = 2160
       Height = 540
-      Caption = "Ket noi SQL"
+      Caption = "Ket noi"
       BeginProperty Font
          Name = "Segoe UI"
          Size = 10
@@ -336,6 +336,7 @@ Private mRows As Collection
 Private mBusy As Boolean
 Private mLoading As Boolean
 Private mHotel As String
+Private mInitialConnect As Boolean
 
 Private Sub Form_Load()
     mLoading = True
@@ -365,9 +366,28 @@ Private Sub RefreshSessionStatus()
     If Len(mHotel) > 0 And mHotel <> SessionHotel() Then ClearList
 End Sub
 Private Sub Form_Activate()
+    Dim reason As String
     RefreshSessionStatus
+    If mInitialConnect Or mBusy Then Exit Sub
+    mInitialConnect = True
+    If SQLSessionOpen() Then Exit Sub
+    lblOffline.Caption = "Connecting AMACC..."
+    lblOffline.Refresh
+    If TryStartConfiguredSmile(reason) Then
+        RefreshSessionStatus
+        cmdSearch_Click
+    Else
+        RefreshSessionStatus
+        lblOffline.Caption = "AMACC: " & Left$(reason, 180)
+    End If
 End Sub
 Private Sub cmdSession_Click()
+    Dim reason As String
+    If TryStartConfiguredSmile(reason) Then
+        RefreshSessionStatus
+        cmdSearch_Click
+        Exit Sub
+    End If
     frmPOLive.ConnectOnly
     Unload frmPOLive
     ClearList

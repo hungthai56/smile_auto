@@ -7,13 +7,14 @@ Private mDB As String
 Private mHotel As String
 Private mUser As String
 Private mWindows As Boolean
-Private mTestWrite As Boolean
+Public Const SmileDSN As String = "AMACC"
+Public Const SmileDB As String = "SMILE_BO"
 
 Public Sub CloseSQLSession()
     On Error Resume Next
     If Not mConnection Is Nothing Then mConnection.Close
     Set mConnection = Nothing
-    mDSN = "": mDB = "": mHotel = "": mUser = "": mWindows = False: mTestWrite = False
+    mDSN = "": mDB = "": mHotel = "": mUser = "": mWindows = False
 End Sub
 
 Public Function SQLSessionOpen() As Boolean
@@ -33,23 +34,56 @@ Public Function ValidHotelCode(ByVal value As String) As Boolean
     ValidHotelCode = Not (value Like "*[!A-Za-z0-9_-]*")
 End Function
 
-Public Sub StartSQLSession(ByVal dsn As String, ByVal db As String, ByVal hotel As String, ByVal windowsAuth As Boolean, ByVal user As String, ByVal password As String, Optional ByVal testWrite As Boolean = False)
+Public Sub StartSQLSession(ByVal dsn As String, ByVal db As String, ByVal hotel As String, ByVal windowsAuth As Boolean, ByVal user As String, ByVal password As String)
     If SQLSessionOpen() Then Err.Raise vbObjectError + 975, , "Disconnect the current SQL session first."
     hotel = UCase$(Trim$(hotel))
     If Not ValidHotelCode(hotel) Then Err.Raise vbObjectError + 975, , "Enter expected HotelID (for example GLT)."
-    If testWrite And StrComp(db, "SMILE_BO_TEST", vbTextCompare) <> 0 Then Err.Raise vbObjectError + 975, , "Test writes require SMILE_BO_TEST."
-    Set mConnection = OpenPOReadConnection(dsn, db, windowsAuth, user, password, testWrite)
-    mTestWrite = testWrite
+    If StrComp(dsn, SmileDSN, vbTextCompare) <> 0 Or StrComp(db, SmileDB, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 975, , "Use configured AMACC / SMILE_BO."
+    Set mConnection = OpenPOReadConnection(SmileDSN, SmileDB, windowsAuth, user, password)
     password = ""
     mDSN = dsn: mDB = db: mHotel = hotel: mUser = user: mWindows = windowsAuth
 End Sub
 
+' Use the installed DSN without overriding its authentication method.
+' Select automatically only if one valid hotel exists; otherwise require explicit scope.
+Public Function TryStartConfiguredSmile(ByRef reason As String, Optional ByVal selectedHotel As String = "") As Boolean
+    Dim cn As Object, rs As Object, hotel As String
+    On Error GoTo Failed
+    reason = ""
+    If SQLSessionOpen() Then
+        TryStartConfiguredSmile = True
+        Exit Function
+    End If
+    Set cn = OpenPOReadConnection(SmileDSN, SmileDB, False, "", "", True)
+    selectedHotel = UCase$(Trim$(selectedHotel))
+    If Len(selectedHotel) > 0 Then
+        If Not ValidHotelCode(selectedHotel) Then Err.Raise vbObjectError + 975, , "Invalid HotelID."
+        Set rs = cn.Execute("SELECT DISTINCT TOP 2 LTRIM(RTRIM(HotelID)) AS HotelCode FROM dbo.tmpPO WHERE LTRIM(RTRIM(HotelID))='" & selectedHotel & "'")
+    Else
+        Set rs = cn.Execute("SELECT DISTINCT TOP 2 LTRIM(RTRIM(HotelID)) AS HotelCode FROM dbo.tmpPO WHERE HotelID IS NOT NULL AND LTRIM(RTRIM(HotelID))<>''")
+    End If
+    If rs.EOF Then Err.Raise vbObjectError + 975, , "No matching HotelID found."
+    hotel = UCase$(Trim$(CStr(rs.Fields("HotelCode").Value)))
+    If Not ValidHotelCode(hotel) Then Err.Raise vbObjectError + 975, , "Invalid HotelID."
+    rs.MoveNext
+    If Not rs.EOF Then Err.Raise vbObjectError + 975, , "Multiple HotelID values; select the hotel explicitly."
+    rs.Close: Set rs = Nothing
+    Set mConnection = cn
+    mDSN = SmileDSN: mDB = SmileDB: mHotel = hotel
+    mUser = "": mWindows = False
+    TryStartConfiguredSmile = True
+    Exit Function
+Failed:
+    reason = Err.Description
+    On Error Resume Next
+    If Not rs Is Nothing Then rs.Close
+    If Not cn Is Nothing Then cn.Close
+    CloseSQLSession
+End Function
+
 Public Function CurrentSQLConnection() As Object
     If Not SQLSessionOpen() Then Err.Raise vbObjectError + 975, , "SQL session is closed. Connect again."
     Set CurrentSQLConnection = mConnection
-End Function
-Public Function SessionTestWrite() As Boolean
-    If SQLSessionOpen() Then SessionTestWrite = mTestWrite And StrComp(mDB, "SMILE_BO_TEST", vbTextCompare) = 0
 End Function
 Public Function SessionDSN() As String
     SessionDSN = mDSN
@@ -69,7 +103,6 @@ End Function
 Public Function SQLSessionLabel() As String
     If SQLSessionOpen() Then
         SQLSessionLabel = mDSN & " / " & mDB & " | Expected hotel: " & mHotel
-        If mTestWrite Then SQLSessionLabel = SQLSessionLabel & " | TEST WRITE ENABLED"
     Else
         SQLSessionLabel = "SQL: disconnected"
     End If

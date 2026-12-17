@@ -1,12 +1,12 @@
--- Read-only before/after snapshot for a native receiving operation on the restored copy.
--- Change PO and HotelID to the real test order. Run once before and once after
+-- Read-only before/after snapshot for a native receiving operation on the existing database.
+-- Change PO and HotelID to the authorized order. Run once before and once after
 -- Smile BO creates the voucher; save the result grids locally. Never post.
 SET NOCOUNT ON;
 DECLARE @PO int = 0;
 DECLARE @Hotel varchar(30) = 'GLT';
-IF DB_NAME() <> N'SMILE_BO_TEST' OR @PO <= 0
+IF DB_NAME() <> N'SMILE_BO' OR @PO <= 0
 BEGIN
-    RAISERROR('Use SMILE_BO_TEST and enter the test PO first.', 16, 1);
+    RAISERROR('Use SMILE_BO and enter the authorized PO first.', 16, 1);
     RETURN;
 END;
 IF (SELECT COUNT(*) FROM dbo.tmpPO WHERE POID=@PO)=1

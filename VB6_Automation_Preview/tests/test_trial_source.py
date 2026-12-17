@@ -27,10 +27,10 @@ class TrialSource(unittest.TestCase):
         self.assertNotIn('AutoQtyValid', F)
     def test_no_sql_mutation(self):
         for x in (F,A): self.assertNotRegex(x, r'(?i)\b(INSERT INTO|UPDATE dbo|DELETE FROM|RCVUpdateGL|RCVLoadBack|BeginTrans|CommitTrans)\b')
-        self.assertIn('LOCALAPPDATA',F)
-        self.assertIn('SMILE_AUTO_LOCAL_TEST_V1',F)
-        self.assertIn('fs.DeleteFile mSavedPath, False',F)
-        self.assertIn('If MsgBox("Delete this LOCAL test file only?',F)
+        self.assertNotIn('LOCALAPPDATA',F)
+        self.assertNotIn('CreateTextFile',F)
+        self.assertNotIn('cmdSQLProbe',F)
+        self.assertNotIn('cmdSave_Click',F)
     def test_dates_and_amount(self):
         self.assertIn('ReceivingDate(txtVDate.Text)',F)
         self.assertIn('ReceivingDate(txtIDate.Text)',F)

@@ -1,9 +1,13 @@
-# Smile Auto v0.9.16
+# Smile Auto v0.9.17 - real SQL description probe
 
-Active Win32 twinBASIC / VB6-compatible receiving project. SQL is read only. The new **Phieu thu / Chinh sua** action opens a local simulator for a parsed PDF, including PO with existing receiving history. It does not create a voucher in Smile BO. The simulator edits voucher/invoice dates, description, invoice series/number, warehouse, unit, quantity and unit price. Line amounts and total before tax recalculate. A directly edited line amount recalculates the unit price on apply/save if the result is exact at the supported five-decimal precision. Save/load/delete apply only to the local trial file under `%LOCALAPPDATA%\SmileAutoTrial`. The typed warehouse is not validated against the SQL warehouse master. No automatic posting.
+Normal production connections remain read-only. The editable local trial remains available. This increment does NOT create a receiving voucher and does not implement full receiving writes.
 
-1. Run `VB6_Automation_Preview/SETUP_PDF_ENGINE.bat`.
-2. Import `VB6_Automation_Preview/SmileBO_Automation_Preview.vbp` in twinBASIC Win32. Save the imported project in the same folder; reimport after pulling updated VBP source.
-3. Connect to the correct hotel using a SELECT-only account, choose PDF, and open the trial editor.
+## Real test on a restored copy
 
-The legacy placeholder forms are retained because the VBP references them. No original binaries, database exports, real PO fixtures or old reports are included. Windows compilation still requires validation. Do not use this release for real receiving or accounting writes.
+1. Restore a separate, isolated copy of the database named **SMILE_BO_TEST**. Never overwrite SMILE_BO. Configure a test DSN and SQL account with access only to the restored copy (SELECT and UPDATE of dbo.tmpReceivingHeader.VDesc). Do not connect the production Smile client to the test copy during normal work.
+2. Import the updated VBP into twinBASIC Win32. Connect to the test DSN, database SMILE_BO_TEST, and the correct HotelID. Explicitly confirm the test write prompt.
+3. Choose an existing PO with exactly one temporary voucher and no official receipt history. Open the editable receipt form. Change the description only (make it different), then click **Test SQL (description)**.
+4. The app checks database, hotel, unique voucher and PO scope, updates VDesc in a transaction, verifies the raw TCVN3 value, commits and reads again. It displays voucher number and VSeq. Open the test copy in the original Smile BO and compare the description, or reconnect read-only and inspect the same voucher.
+5. No change to dates, quantities, prices, warehouse, invoice or PO counters is committed by the probe. No voucher is created or posted. A failed write/verification before commit attempts rollback; if commit outcome is unclear, inspect the test DB before retrying.
+
+Windows/twinBASIC compilation and actual SQL execution still require testing. No internal data or credentials are stored here.

@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmListOfReceiving
-   Caption = "Smile BO v0.9.16 - List Of Receiving"
+   Caption = "Smile BO v0.9.17 - List Of Receiving"
    ClientWidth = 12840
    ClientHeight = 9480
    StartUpPosition = 2

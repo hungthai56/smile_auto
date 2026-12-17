@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmAutoReceiving
-   Caption = "Smile BO v0.9.16 - Nhap hang tu PDF"
+   Caption = "Smile BO v0.9.17 - Nhap hang tu PDF"
    ClientWidth = 15000
    ClientHeight = 9840
    StartUpPosition = 2

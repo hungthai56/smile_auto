@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmPOLive
-   Caption = "Smile BO v0.9.16 - SQL session / PO"
+   Caption = "Smile BO v0.9.17 - SQL session / PO"
    ClientWidth = 10800
    ClientHeight = 8900
    StartUpPosition = 2
@@ -84,7 +84,7 @@ Begin VB.Form frmPOLive
       Top = 2700
       Width = 10000
       Height = 420
-      Caption = "Authorized SELECT-only account (TEST preferred)"
+      Caption = "Authorized account (read-only unless TEST copy confirmed)"
    End
    Begin VB.CommandButton cmdQuery
       Left = 6700
@@ -151,7 +151,7 @@ Public Sub ConnectOnly()
     cmdQuery.Enabled = True
     lblPO.Caption = "Select expected HotelID; actual PO hotel checked on each query."
     txtResult.Font.Name = "Segoe UI"
-    txtResult.Text = "Use a SELECT-only account. Credentials are not saved."
+    txtResult.Text = "Use a SELECT-only account for live SQL. SMILE_BO_TEST can enable an isolated description probe. Credentials are not saved."
     PrepareSessionControls
     Me.Show vbModal
 End Sub
@@ -223,12 +223,13 @@ End Sub
 Private Sub cmdQuery_Click()
     Dim cn As Object, result As String, pass As String
     Dim stepName As String, diagnostic As String, failureNumber As Long
+    Dim testWrite As Boolean
     If mBusy Then Exit Sub
     txtResult.Text = ""
     Set mRows = Nothing
     cmdDraft.Enabled = False
     If chkReadOnly.Value <> 1 Then
-        MsgBox "Use an authorized SELECT-only account.", vbExclamation
+        MsgBox "Confirm authorized account. Use SELECT-only outside the test copy.", vbExclamation
         Exit Sub
     End If
     mBusy = True
@@ -242,7 +243,10 @@ Private Sub cmdQuery_Click()
     stepName = "ODBC open / database verification"
     If Not SQLSessionOpen() Then
         If Not txtDSN.Enabled Then Err.Raise vbObjectError + 975, , "Connection lost. Re-enter credentials to connect again."
-        StartSQLSession Trim$(txtDSN.Text), Trim$(txtDB.Text), Trim$(txtHotel.Text), chkWindows.Value = 1, Trim$(txtUser.Text), pass
+        If StrComp(Trim$(txtDB.Text), "SMILE_BO_TEST", vbTextCompare) = 0 Then
+            testWrite = (MsgBox("Enable the description write probe ONLY in the isolated restored SMILE_BO_TEST database? No new voucher or posting. Choose No for read-only.", vbYesNo Or vbQuestion Or vbDefaultButton2) = vbYes)
+        End If
+        StartSQLSession Trim$(txtDSN.Text), Trim$(txtDB.Text), Trim$(txtHotel.Text), chkWindows.Value = 1, Trim$(txtUser.Text), pass, testWrite
     End If
     pass = ""
     Set cn = CurrentSQLConnection()

@@ -45,7 +45,7 @@ Private Function POSelect(ByVal cn As Object, ByVal sqlText As String, ByVal id 
     Exit Function
 Failed:
     diagnostic = SafeAdoDiagnostic(cn, Err.Number)
-    Err.Raise vbObjectError + 973, , "DIRECT SELECT v0.9.16 at " & stepName & ": " & diagnostic
+    Err.Raise vbObjectError + 973, , "DIRECT SELECT v0.9.17 at " & stepName & ": " & diagnostic
 End Function
 
 Public Function ReadPOHeader(ByVal cn As Object, ByVal id As Long) As Object
@@ -73,7 +73,7 @@ Private Function SafeToken(ByVal s As String) As Boolean
     SafeToken = Not (s Like "*[!A-Za-z0-9_ -]*")
 End Function
 
-Public Function OpenPOReadConnection(ByVal dsn As String, ByVal db As String, ByVal windowsAuth As Boolean, ByVal user As String, ByVal password As String) As Object
+Public Function OpenPOReadConnection(ByVal dsn As String, ByVal db As String, ByVal windowsAuth As Boolean, ByVal user As String, ByVal password As String, Optional ByVal testWrite As Boolean = False) As Object
     Dim cn As Object, rs As Object, cs As String, trusted As String, diagnostic As String, e As Object
     On Error GoTo Failed
     If Not SafeToken(dsn) Or Not SafeToken(db) Then Err.Raise vbObjectError + 960
@@ -85,7 +85,11 @@ Public Function OpenPOReadConnection(ByVal dsn As String, ByVal db As String, By
     Set cn = CreateObject("ADODB.Connection")
     cn.ConnectionTimeout = 10
     cn.CommandTimeout = 20
-    cn.Mode = 1 ' adModeRead; not a substitute for SQL permissions
+    cn.Mode = 1 ' read-only by default
+    If testWrite Then
+        If StrComp(db, "SMILE_BO_TEST", vbTextCompare) <> 0 Then Err.Raise vbObjectError + 965
+        cn.Mode = 3 ' test copy only; actual write permission must be granted by SQL Server
+    End If
     If windowsAuth Then
         cn.Open cs
     Else

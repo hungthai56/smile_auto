@@ -382,9 +382,25 @@ Begin VB.Form frmReceiptTrial
    Begin VB.Label lblNotice
       Left = 240
       Top = 7140
-      Width = 14100
+      Width = 10000
       Height = 540
       Caption = "Test only. Qty/price changes do not change PO or stock."
+      BeginProperty Font
+         Name = "Segoe UI"
+         Size = 10
+         Charset = 0
+         Weight = 400
+         Underline = 0
+         Italic = 0
+         Strikethrough = 0
+      EndProperty
+   End
+   Begin VB.CommandButton cmdSQLProbe
+      Left = 10500
+      Top = 7140
+      Width = 3840
+      Height = 540
+      Caption = "Test SQL (description)"
       BeginProperty Font
          Name = "Segoe UI"
          Size = 10
@@ -514,6 +530,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
         mItems.Add item
     Next k
     mSavedPath = TrialPath()
+    cmdSQLProbe.Enabled = SessionTestWrite()
     RenderItems 1
     Me.Show vbModal
     Exit Sub
@@ -721,6 +738,20 @@ Private Sub cmdDelete_Click()
     Exit Sub
 Failed:
     MsgBox "Local file could not be deleted.", vbExclamation
+End Sub
+Private Sub cmdSQLProbe_Click()
+    Dim report As String
+    On Error GoTo Failed
+    If Not SessionTestWrite() Then Err.Raise vbObjectError + 1101, , "Connect to an isolated SMILE_BO_TEST copy with explicit test write permission first."
+    If Not ApplyItem() Then Exit Sub
+    RenderItems mSelected
+    If MsgBox("Change ONLY the description of the unique existing temporary voucher for this PO in SMILE_BO_TEST? Other edits will NOT be saved. No new voucher, qty changes or posting.", vbYesNo Or vbQuestion Or vbDefaultButton2) <> vbYes Then Exit Sub
+    report = TestWriteExistingDescription(CLng(mPO), mHotel, txtDesc.Text)
+    lblNotice.Caption = "SQL test completed: description only. See result."
+    MsgBox report, vbInformation, "SQL TEST - read back"
+    Exit Sub
+Failed:
+    MsgBox Err.Description, vbExclamation, "SQL TEST"
 End Sub
 Private Sub cmdClose_Click()
     Me.Hide

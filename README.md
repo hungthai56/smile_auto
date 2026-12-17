@@ -11,3 +11,5 @@ Normal production connections remain read-only. The editable local trial remains
 5. No change to dates, quantities, prices, warehouse, invoice or PO counters is committed by the probe. No voucher is created or posted. A failed write/verification before commit attempts rollback; if commit outcome is unclear, inspect the test DB before retrying.
 
 Windows/twinBASIC compilation and actual SQL execution still require testing. No internal data or credentials are stored here.
+
+For recovery of the new-voucher operation, `VB6_Automation_Preview/tools/receiving_snapshot.sql` is a read-only helper for capturing the relevant PO and receipt rows before/after one native receiving operation on the test copy. It does not capture every possible side effect; native statement tracing and further verification are still required before implementing full creation.

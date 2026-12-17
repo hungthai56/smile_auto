@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceiptTrial
-   Caption = "Smile Auto - LOCAL TEST ONLY"
+   Caption = "Smile Auto v0.9.17 - Receipt editor"
    ClientWidth = 14600
    ClientHeight = 8640
    StartUpPosition = 2
@@ -384,7 +384,7 @@ Begin VB.Form frmReceiptTrial
       Top = 7140
       Width = 10000
       Height = 540
-      Caption = "Test only. Qty/price changes do not change PO or stock."
+      Caption = "Local edits. Test SQL writes description only on isolated test copy."
       BeginProperty Font
          Name = "Segoe UI"
          Size = 10
@@ -510,7 +510,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
     Set mItems = New Collection
     mPO = CStr(AutoPOId(d.OrderNo)): mHotel = hotel: mVendor = vendor: mStatus = status
     If Not ValidHotelCode(mHotel) Then Err.Raise vbObjectError + 1021, , "Invalid hotel."
-    lblContext.Caption = "LOCAL TEST ONLY | PO " & mPO & " | " & mHotel & " | " & vendor & " - " & d.VendorUnicode & vbCrLf & "Original audit: " & AutoStatusText(status) & " | SQL remains read only."
+    lblContext.Caption = "Receipt editor | PO " & mPO & " | " & mHotel & " | " & vendor & " - " & d.VendorUnicode & vbCrLf & "Original audit: " & AutoStatusText(status) & " | Edits local except explicit description SQL test."
     txtVDate.Text = d.OrderDate: txtIDate.Text = d.OrderDate
     txtDesc.Text = description: txtSeri.Text = seri: txtInvoice.Text = invoice
     lines = Split(d.RowsUnicode, vbCrLf)

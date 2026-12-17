@@ -19,7 +19,6 @@ Module=modSQLSession; modSQLSession.bas
 Module=modWindowsCredential; modWindowsCredential.bas
 Module=modReceivingRead; modReceivingRead.bas
 Module=modReceiptCatalog; modReceiptCatalog.bas
-Module=modNativeReceipt; modNativeReceipt.bas
 Module=modPODraftReview; modPODraftReview.bas
 Startup="frmListOfReceiving"
 Name="SmileBO_Automation_Preview"

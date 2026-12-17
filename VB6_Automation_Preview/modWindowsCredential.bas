@@ -27,7 +27,7 @@ Private Declare Function WideLength Lib "kernel32.dll" Alias "lstrlenW" (ByVal v
 Private Const CRED_TYPE_GENERIC As Long = 1
 Private Const CRED_PERSIST_LOCAL_MACHINE As Long = 2
 Private Const ERROR_NOT_FOUND As Long = 1168
-Private Const TargetKey As String = "SmileAuto/AMACC/SMILE_BO"
+Private Const TargetKey As String = "SmileAuto/SmileLocal/SMILE_BO"
 
 ' The process is Win32; WScript.Shell reads the corresponding ODBC registry view.
 ' Only non-secret Server and Driver metadata are read. Prefer User DSN over System DSN.
@@ -42,11 +42,11 @@ End Function
 
 Private Function DSNBinding() As String
     Dim root As String, server As String, driver As String
-    root = "HKCU\Software\ODBC\ODBC.INI\AMACC\"
+    root = "HKCU\Software\ODBC\ODBC.INI\SmileLocal\"
     server = RegistryText(root & "Server")
     driver = RegistryText(root & "Driver")
     If Len(server) = 0 And Len(driver) = 0 Then
-        root = "HKLM\Software\ODBC\ODBC.INI\AMACC\"
+        root = "HKLM\Software\ODBC\ODBC.INI\SmileLocal\"
         server = RegistryText(root & "Server")
         driver = RegistryText(root & "Driver")
     End If
@@ -91,7 +91,7 @@ Public Function ReadSmileCredential(ByRef user As String, ByRef password As Stri
     binding = DSNBinding()
     If Not ValidHotelCode(hotel) Or Len(binding) = 0 Then GoTo Invalid
     If StrComp(Mid$(meta, sep + 1), binding, vbBinaryCompare) <> 0 Then
-        reason = "AMACC server or driver changed. Reconfigure the saved connection."
+        reason = "SmileLocal server or driver changed. Reconfigure the saved connection."
         GoTo Invalid
     End If
     user = ReadWide(c.UserName, 512)
@@ -120,7 +120,7 @@ Public Function SaveSmileCredential(ByVal user As String, ByVal password As Stri
     reason = ""
     binding = DSNBinding()
     If LenB(c) <> 52 Or Len(binding) = 0 Or Not ValidHotelCode(hotel) Then
-        reason = "Cannot verify the Win32 AMACC server/driver binding."
+        reason = "Cannot verify the Win32 SmileLocal server/driver binding."
         Exit Function
     End If
     If Len(user) = 0 Or Len(user) > 512 Or InStr(user, vbNullChar) > 0 Then GoTo Invalid

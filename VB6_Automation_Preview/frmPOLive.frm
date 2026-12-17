@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmPOLive
-   Caption = "Smile BO v0.9.18 - SQL session / PO"
+   Caption = "Smile BO v0.9.19 - SQL session / PO"
    ClientWidth = 10800
    ClientHeight = 8900
    StartUpPosition = 2
@@ -108,18 +108,32 @@ Begin VB.Form frmPOLive
       Caption = "Phieu nhap (local)"
       Enabled = 0
    End
+   Begin VB.CheckBox chkRemember
+      Left = 240
+      Top = 3120
+      Width = 6200
+      Height = 360
+      Caption = "Remember SQL connection on this Windows account"
+   End
+   Begin VB.CommandButton cmdForget
+      Left = 6700
+      Top = 3120
+      Width = 3000
+      Height = 360
+      Caption = "Forget saved connection"
+   End
    Begin VB.Label lblPO
       Left = 240
-      Top = 3180
+      Top = 3540
       Width = 10200
       Height = 480
       Caption = "PO"
    End
    Begin VB.TextBox txtResult
       Left = 240
-      Top = 3700
+      Top = 4080
       Width = 10200
-      Height = 4800
+      Height = 4420
       Locked = -1
       MultiLine = -1
       ScrollBars = 3
@@ -141,7 +155,7 @@ Private mGlyphRows As String
 Private mDescription As String
 Private mConnectOnly As Boolean
 
-Public Sub ConnectOnly()
+Public Sub ConnectOnly(Optional ByVal autoReason As String = "")
     mConnectOnly = True
     mPO = 0
     Set mRows = Nothing
@@ -151,7 +165,7 @@ Public Sub ConnectOnly()
     cmdQuery.Enabled = True
     lblPO.Caption = "Select expected HotelID; actual PO hotel checked on each query."
     txtResult.Font.Name = "Segoe UI"
-    txtResult.Text = "AMACC / SMILE_BO fixed. Select hotel if needed. SQL credentials are only a fallback, not Smile credentials."
+    txtResult.Text = "One-time SQL setup. Use an authorized read-only account, not the Smile password." & vbCrLf & autoReason
     PrepareSessionControls
     Me.Show vbModal
 End Sub
@@ -183,6 +197,9 @@ Private Sub PrepareSessionControls()
     chkReadOnly.Enabled = Not active
     txtUser.Enabled = (Not active And chkWindows.Value = 0)
     txtPass.Enabled = txtUser.Enabled
+    chkRemember.Enabled = txtUser.Enabled
+    cmdForget.Enabled = Not active
+    If active Then chkRemember.Value = 0
 End Sub
 
 Public Sub InspectDraft(ByVal orderNo As String, ByVal orderDate As String, ByVal vendorGlyph As String, ByVal rowsGlyph As String, ByVal total As String, ByVal descriptionGlyph As String, Optional ByVal vendorUnicode As String = "", Optional ByVal rowsUnicode As String = "")
@@ -219,13 +236,17 @@ Private Sub chkWindows_Click()
     InvalidateReview
     txtUser.Enabled = (chkWindows.Value = 0)
     txtPass.Enabled = (chkWindows.Value = 0)
-    If chkWindows.Value <> 0 Then txtPass.Text = ""
+    If chkWindows.Value <> 0 Then
+        txtPass.Text = ""
+        chkRemember.Value = 0
+    End If
+    chkRemember.Enabled = (chkWindows.Value = 0)
 End Sub
 
 Private Sub cmdQuery_Click()
     Dim cn As Object, result As String, pass As String
     Dim stepName As String, diagnostic As String, failureNumber As Long
-    Dim dsnReason As String
+    Dim dsnReason As String, remember As Boolean, saveNote As String, forgetNote As String
     If mBusy Then Exit Sub
     txtResult.Text = ""
     Set mRows = Nothing
@@ -239,6 +260,7 @@ Private Sub cmdQuery_Click()
     cmdClose.Enabled = False
     On Error GoTo Failed
     pass = txtPass.Text
+    remember = (chkRemember.Value = 1 And chkWindows.Value = 0 And Len(Trim$(txtUser.Text)) > 0)
     txtPass.Text = ""
     txtResult.Text = "Querying SQL Server..."
     txtResult.Refresh
@@ -248,12 +270,25 @@ Private Sub cmdQuery_Click()
             If Not TryStartConfiguredSmile(dsnReason, Trim$(txtHotel.Text)) Then Err.Raise vbObjectError + 975, , dsnReason
         Else
             StartSQLSession SmileDSN, SmileDB, Trim$(txtHotel.Text), chkWindows.Value = 1, Trim$(txtUser.Text), pass
+            If remember Then
+                If SaveSmileCredential(Trim$(txtUser.Text), pass, SessionHotel(), dsnReason) Then
+                    saveNote = "Connection remembered in Windows Credential Manager."
+                Else
+                    saveNote = "Connected, but not remembered: " & dsnReason
+                End If
+            Else
+                If ForgetSmileCredential(forgetNote) Then
+                    saveNote = "Connection not remembered."
+                Else
+                    saveNote = "Previous saved connection could not be removed: " & forgetNote
+                End If
+            End If
         End If
     End If
     pass = ""
     Set cn = CurrentSQLConnection()
     PrepareSessionControls
-    txtResult.Text = "Connected; database verified." & vbCrLf & SQLSessionLabel() & vbCrLf
+    txtResult.Text = "Connected; database verified." & vbCrLf & SQLSessionLabel() & vbCrLf & saveNote & vbCrLf
     If mConnectOnly Then GoTo Finished
     stepName = "HotelID validation"
     RequirePOHotel cn, mPO, SessionHotel()
@@ -287,6 +322,19 @@ Finished:
     mBusy = False
     cmdQuery.Enabled = Not (mConnectOnly And SQLSessionOpen())
     cmdClose.Enabled = True
+End Sub
+
+Private Sub cmdForget_Click()
+    Dim reason As String
+    If mBusy Or SQLSessionOpen() Then Exit Sub
+    If MsgBox("Remove the remembered SQL connection from this Windows account?", vbYesNo Or vbQuestion Or vbDefaultButton2) <> vbYes Then Exit Sub
+    If ForgetSmileCredential(reason) Then
+        chkRemember.Value = 0
+        txtPass.Text = ""
+        txtResult.Text = "Saved connection removed."
+    Else
+        MsgBox reason, vbExclamation
+    End If
 End Sub
 
 Private Sub cmdClose_Click()

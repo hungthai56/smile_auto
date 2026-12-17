@@ -1,6 +1,6 @@
 Attribute VB_Name = "modSQLSession"
 Option Explicit
-' A single in-memory SELECT-only connection. No saved password or automatic reconnect.
+' One read-only connection per session. Optional SQL credentials in Windows Credential Manager.
 Private mConnection As Object
 Private mDSN As String
 Private mDB As String
@@ -39,9 +39,24 @@ Public Sub StartSQLSession(ByVal dsn As String, ByVal db As String, ByVal hotel 
     hotel = UCase$(Trim$(hotel))
     If Not ValidHotelCode(hotel) Then Err.Raise vbObjectError + 975, , "Enter expected HotelID (for example GLT)."
     If StrComp(dsn, SmileDSN, vbTextCompare) <> 0 Or StrComp(db, SmileDB, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 975, , "Use configured AMACC / SMILE_BO."
-    Set mConnection = OpenPOReadConnection(SmileDSN, SmileDB, windowsAuth, user, password)
+    Dim cn As Object, rs As Object, why As String
+    On Error GoTo Failed
+    Set cn = OpenPOReadConnection(SmileDSN, SmileDB, windowsAuth, user, password)
     password = ""
-    mDSN = dsn: mDB = db: mHotel = hotel: mUser = user: mWindows = windowsAuth
+    Set rs = cn.Execute("SELECT TOP 1 HotelID FROM dbo.tmpPO WHERE LTRIM(RTRIM(HotelID))='" & hotel & "'")
+    If rs.EOF Then Err.Raise vbObjectError + 975, , "HotelID not found in this database."
+    rs.Close: Set rs = Nothing
+    Set mConnection = cn
+    mDSN = SmileDSN: mDB = SmileDB: mHotel = hotel: mUser = user: mWindows = windowsAuth
+    Exit Sub
+Failed:
+    why = Err.Description
+    On Error Resume Next
+    If Not rs Is Nothing Then rs.Close
+    If Not cn Is Nothing Then cn.Close
+    CloseSQLSession
+    On Error GoTo 0
+    Err.Raise vbObjectError + 975, , why
 End Sub
 
 ' Use the installed DSN without overriding its authentication method.
@@ -79,6 +94,37 @@ Failed:
     If Not rs Is Nothing Then rs.Close
     If Not cn Is Nothing Then cn.Close
     CloseSQLSession
+End Function
+
+' Try a saved authorized SQL connection first; do not silently switch credentials on error.
+Public Function TryStartRememberedSmile(ByRef reason As String, Optional ByVal selectedHotel As String = "") As Boolean
+    Dim user As String, password As String, hotel As String, state As Long
+    On Error GoTo Failed
+    reason = ""
+    If SQLSessionOpen() Then
+        TryStartRememberedSmile = True
+        Exit Function
+    End If
+    state = ReadSmileCredential(user, password, hotel, reason)
+    If state = 0 Then
+        TryStartRememberedSmile = TryStartConfiguredSmile(reason, selectedHotel)
+        Exit Function
+    End If
+    If state <> 1 Then GoTo Finished
+    If Len(Trim$(selectedHotel)) > 0 Then
+        If StrComp(Trim$(selectedHotel), hotel, vbTextCompare) <> 0 Then
+            reason = "Saved HotelID differs. Enter authorized SQL credentials for the selected hotel."
+            GoTo Finished
+        End If
+    End If
+    StartSQLSession SmileDSN, SmileDB, hotel, False, user, password
+    TryStartRememberedSmile = True
+Finished:
+    password = ""
+    Exit Function
+Failed:
+    reason = "Saved SQL connection failed. Open connection settings to update it."
+    password = ""
 End Function
 
 Public Function CurrentSQLConnection() As Object

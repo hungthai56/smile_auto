@@ -45,7 +45,7 @@ Private Function POSelect(ByVal cn As Object, ByVal sqlText As String, ByVal id 
     Exit Function
 Failed:
     diagnostic = SafeAdoDiagnostic(cn, Err.Number)
-    Err.Raise vbObjectError + 973, , "DIRECT SELECT v0.9.18 at " & stepName & ": " & diagnostic
+    Err.Raise vbObjectError + 973, , "DIRECT SELECT v0.9.19 at " & stepName & ": " & diagnostic
 End Function
 
 Public Function ReadPOHeader(ByVal cn As Object, ByVal id As Long) As Object

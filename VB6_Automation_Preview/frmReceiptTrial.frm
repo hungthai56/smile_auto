@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceiptTrial
-   Caption = "Smile Auto v0.9.18 - Receipt editor"
+   Caption = "Smile Auto v0.9.19 - Receipt editor"
    ClientWidth = 14600
    ClientHeight = 8640
    StartUpPosition = 2

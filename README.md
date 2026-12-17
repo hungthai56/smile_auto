@@ -1,13 +1,14 @@
-# Smile Auto v0.9.18
+# Smile Auto v0.9.19
 
-Uses existing 32-bit System DSN AMACC / SMILE_BO. No additional database, tables, SQL writes or local trial files.
+Uses the existing Win32 ODBC System DSN AMACC / SMILE_BO. No additional database, tables, SQL writes or local voucher files.
 
-Startup attempts connection with the installed DSN's authentication settings. If exactly one valid HotelID exists in tmpPO it loads the receipt list. Multiple hotel codes require explicit selection. The actual PO hotel is still checked. If the DSN does not supply authentication, the Ket noi fallback accepts an authorized SQL read-only account once per session; DSN and database are fixed. No passwords saved. SQL connectivity is NOT native Smile login.
+## One-time SQL connection setup
+Open the app. It first tries the remembered authorized SQL connection, otherwise the installed DSN. If unavailable, click Ket noi, select the correct HotelID, enter the authorized SELECT-only SQL user/password, confirm authorized access, and check "Remember SQL connection on this Windows account". Click Connect SQL. Only after SQL/database/hotel verification succeeds is the credential saved in Windows Credential Manager (Generic Credentials, SmileAuto/AMACC/SMILE_BO). If saving fails, the current connection remains usable and the reason is displayed. Do not use a privileged SQL admin account for routine access.
 
-Native Smile authentication and permissions remain unverified. Do not enter a Smile password in the SQL password field unless it is also an authorized SQL login. No simulated successful login or PUser impersonation.
+On later starts the same Windows user on the same PC can connect without re-entering SQL credentials. Saved credentials are checked against the Win32 DSN Server/Driver registry settings and HotelID; changed settings or failed login require reconfiguration. The vault is not an application-level access boundary against other processes running as that Windows user. Use separate Windows profiles and least-privilege SQL accounts. No password is stored in source, GitHub, registry settings or text files. To forget the credential, remove SmileAuto/AMACC/SMILE_BO via Windows Credential Manager > Windows Credentials > Generic Credentials (or use Forget saved connection in the fallback dialog). Disconnect/restart after removal.
 
-PDF processing and editable receipt review remain. The editor validates dates and fields in memory; closing discards changes. Local save/load/delete and the experimental description write probe were removed. No new voucher creation yet.
+Native Smile operator authentication and permissions (e.g. AC1) remain unverified. SQL credentials are not Smile credentials. No simulated successful Smile login, no PUser impersonation.
 
-tools/inspect_smile_auth_metadata.sql is a SELECT-only metadata discovery script; no password values or stored procedure definitions. tools/receiving_snapshot.sql reads relevant PO/receipt records before and after a normal authorized operation in original Smile on SMILE_BO. Native SQL tracing may still be required to establish numbering, receipt creation, permission and reversal logic. Keep all real outputs private, never commit hotel data or credentials.
+PDF processing and editable receipt review remain; changes are in memory and discarded on close. No new voucher creation yet. tools/inspect_smile_auth_metadata.sql returns metadata only for native login discovery. tools/receiving_snapshot.sql is a read-only helper for capturing native receiving changes. Keep real output private.
 
-Run SETUP_PDF_ENGINE.bat once and import the VBP into twinBASIC Win32. Reimport after git pull. Windows compilation/live ODBC not verified here.
+Run SETUP_PDF_ENGINE.bat once and import the VBP into twinBASIC Win32. Reimport after git pull. Static checks only; Windows compilation and actual credential persistence/ODBC are not verified here.

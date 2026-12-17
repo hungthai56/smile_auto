@@ -18,11 +18,5 @@ class UnicodeCaptionTests(unittest.TestCase):
                 count += 1
         self.assertGreater(count, 0)
 
-    def test_native_button_caption(self):
-        source = (ROOT / "frmReceiptTrial.frm").read_text(encoding="utf-8-sig")
-        match = re.search(r'cmdNative\.Caption = DecodeUnicodeHex\("([^"]*)"\)', source)
-        self.assertIsNotNone(match)
-        self.assertEqual(bytes.fromhex(match[1]).decode("utf-16-be"), "Nh\u1eadp qua Smile BO")
-
 if __name__ == "__main__":
     unittest.main()

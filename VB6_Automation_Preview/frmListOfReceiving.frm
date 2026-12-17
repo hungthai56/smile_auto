@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmListOfReceiving
-   Caption = "Smile BO v0.9.21 - List Of Receiving"
+   Caption = "Smile BO v0.9.22 - List Of Receiving"
    ClientWidth = 12840
    ClientHeight = 9480
    StartUpPosition = 2
@@ -371,14 +371,14 @@ Private Sub Form_Activate()
     If mInitialConnect Or mBusy Then Exit Sub
     mInitialConnect = True
     If SQLSessionOpen() Then Exit Sub
-    lblOffline.Caption = "Connecting AMACC..."
+    lblOffline.Caption = "Connecting SmileLocal..."
     lblOffline.Refresh
     If TryStartRememberedSmile(reason) Then
         RefreshSessionStatus
         cmdSearch_Click
     Else
         RefreshSessionStatus
-        lblOffline.Caption = "AMACC: " & Left$(reason, 180)
+        lblOffline.Caption = "SmileLocal: " & Left$(reason, 180)
     End If
 End Sub
 Private Sub cmdSession_Click()

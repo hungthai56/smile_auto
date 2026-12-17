@@ -337,7 +337,7 @@ Begin VB.Form frmReceiptTrial
       Top = 5700
       Width = 3760
       Height = 300
-      Caption = "Thanh tien"
+      Caption = "Thanh tien (sua duoc)"
       BeginProperty Font
          Name = "Segoe UI"
          Size = 10
@@ -353,7 +353,6 @@ Begin VB.Form frmReceiptTrial
       Top = 6060
       Width = 3760
       Height = 420
-      Locked = -1
       BeginProperty Font
          Name = "Segoe UI"
          Size = 10
@@ -486,6 +485,7 @@ Option Explicit
 Private mItems As Collection
 Private mPO As String, mHotel As String, mVendor As String, mStatus As String
 Private mChanging As Boolean, mSelected As Long
+Private mAmountEdited As Boolean
 Private mSavedPath As String
 
 Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, ByVal hotel As String, ByVal vendor As String, ByVal description As String, ByVal seri As String, ByVal invoice As String, ByVal status As String)
@@ -542,10 +542,10 @@ Private Function NumberText(ByVal n As Variant) As String
     NumberText = Replace(CStr(n), ",", ".")
 End Function
 
-Private Function CleanField(ByVal value As String, ByVal maxLen As Long, ByVal required As Boolean) As String
+Private Function CleanField(ByVal value As String, ByVal maxLen As Long, ByVal isRequired As Boolean) As String
     value = Trim$(value)
     If Len(value) > maxLen Or InStr(value, vbTab) > 0 Or InStr(value, vbCr) > 0 Or InStr(value, vbLf) > 0 Then Err.Raise vbObjectError + 1021, , "Invalid text field."
-    If required And Len(value) = 0 Then Err.Raise vbObjectError + 1021, , "Required field is empty."
+    If isRequired And Len(value) = 0 Then Err.Raise vbObjectError + 1021, , "Required field is empty."
     CleanField = value
 End Function
 
@@ -575,15 +575,24 @@ Private Sub ShowItem(ByVal selected As Long)
     txtWarehouse.Text = item("warehouse"): txtUnit.Text = item("unit")
     txtQty.Text = item("qty"): txtPrice.Text = item("price")
     txtAmount.Text = NumberText(ItemAmount(item))
+    mAmountEdited = False
     mChanging = False
 End Sub
 
 Private Function ApplyItem() As Boolean
     Dim item As Object, qty As Variant, price As Variant, warehouse As String, unit As String
+    Dim targetAmount As Variant, derivedPrice As Variant, validatedPrice As Variant
     On Error GoTo Failed
     If mSelected < 1 Then Exit Function
     Set item = mItems.Item(mSelected)
     qty = DecimalInput(txtQty.Text, True): price = DecimalInput(txtPrice.Text, False)
+    If mAmountEdited Then
+        targetAmount = DecimalInput(txtAmount.Text, False)
+        derivedPrice = CDec(targetAmount / qty)
+        If Not ParsePlanDecimal(NumberText(derivedPrice), validatedPrice) Then Err.Raise vbObjectError + 1021, , "Amount needs a unit price with more than 5 decimals. Adjust quantity, amount or unit price."
+        If CDec(qty) * CDec(validatedPrice) <> targetAmount Then Err.Raise vbObjectError + 1021, , "Amount cannot be represented exactly at the supported unit price precision."
+        price = validatedPrice
+    End If
     warehouse = CleanField(txtWarehouse.Text, 100, True): unit = CleanField(txtUnit.Text, 40, True)
     item("qty") = NumberText(qty): item("price") = NumberText(price)
     item("warehouse") = warehouse: item("unit") = unit
@@ -610,10 +619,19 @@ Private Sub UpdateAmount()
     If mChanging Then Exit Sub
     On Error GoTo Invalid
     qty = DecimalInput(txtQty.Text, True): price = DecimalInput(txtPrice.Text, False)
+    mChanging = True
     txtAmount.Text = NumberText(qty * price)
+    mAmountEdited = False
+    mChanging = False
     Exit Sub
 Invalid:
+    mChanging = True
     txtAmount.Text = "-"
+    mAmountEdited = False
+    mChanging = False
+End Sub
+Private Sub txtAmount_Change()
+    If Not mChanging Then mAmountEdited = True
 End Sub
 Private Sub txtQty_Change()
     UpdateAmount

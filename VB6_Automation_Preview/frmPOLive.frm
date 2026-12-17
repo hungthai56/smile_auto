@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmPOLive
-   Caption = "Smile BO v0.9.19 - SQL session / PO"
+   Caption = "Smile BO v0.9.20 - SQL session / PO"
    ClientWidth = 10800
    ClientHeight = 8900
    StartUpPosition = 2

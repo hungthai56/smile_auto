@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceiptTrial
-   Caption = "Smile Auto v0.9.19 - Receipt editor"
+   Caption = "Smile Auto v0.9.20 - Receipt editor"
    ClientWidth = 14600
    ClientHeight = 8640
    StartUpPosition = 2
@@ -224,7 +224,7 @@ Begin VB.Form frmReceiptTrial
          Strikethrough = 0
       EndProperty
    End
-   Begin VB.TextBox txtWarehouse
+   Begin VB.ComboBox txtWarehouse
       Left = 240
       Top = 6060
       Width = 4100
@@ -255,7 +255,7 @@ Begin VB.Form frmReceiptTrial
          Strikethrough = 0
       EndProperty
    End
-   Begin VB.TextBox txtUnit
+   Begin VB.ComboBox txtUnit
       Left = 4500
       Top = 6060
       Width = 1500
@@ -438,6 +438,8 @@ Private mItems As Collection
 Private mPO As String, mHotel As String, mVendor As String, mStatus As String
 Private mChanging As Boolean, mSelected As Long
 Private mAmountEdited As Boolean
+Private mLocations As Collection
+Private mUnits As Collection
 
 Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, ByVal hotel As String, ByVal vendor As String, ByVal description As String, ByVal seri As String, ByVal invoice As String, ByVal status As String)
     Dim lines As Variant, f As Variant, a As Variant, k As Long, item As Object
@@ -464,6 +466,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
         End If
         mItems.Add item
     Next k
+    LoadLocationChoices
     RenderItems 1
     Me.Show vbModal
     Exit Sub
@@ -507,12 +510,52 @@ Private Sub RenderItems(ByVal selected As Long)
     ShowItem selected
 End Sub
 
+Private Sub LoadLocationChoices()
+    Dim cn As Object, row As Variant
+    On Error GoTo Failed
+    Set mLocations = New Collection
+    Set cn = CurrentSQLConnection()
+    If StrComp(mHotel, SessionHotel(), vbTextCompare) <> 0 Then Exit Sub
+    Set mLocations = ReceiptCatalog(cn, mHotel, "LOCATION")
+    Exit Sub
+Failed:
+    Set mLocations = New Collection
+End Sub
+
+Private Sub LoadItemChoices(ByVal item As Object)
+    Dim cn As Object, row As Variant
+    On Error GoTo Failed
+    txtWarehouse.Clear: txtUnit.Clear
+    Set mUnits = New Collection
+    If Not mLocations Is Nothing Then
+        For Each row In mLocations
+            txtWarehouse.AddItem CStr(row(0)) & " | " & CStr(row(1))
+        Next row
+    End If
+    Set cn = CurrentSQLConnection()
+    If StrComp(mHotel, SessionHotel(), vbTextCompare) <> 0 Then Exit Sub
+    Set mUnits = ReceiptCatalog(cn, mHotel, "UNIT", CStr(item("code")))
+    For Each row In mUnits
+        txtUnit.AddItem CStr(row(0)) & " | " & CStr(row(1))
+    Next row
+    Exit Sub
+Failed:
+    Set mUnits = New Collection
+End Sub
+
 Private Sub ShowItem(ByVal selected As Long)
     Dim item As Object
     If selected < 1 Or selected > mItems.Count Then Exit Sub
     mChanging = True: mSelected = selected
     Set item = mItems.Item(selected)
-    txtWarehouse.Text = item("warehouse"): txtUnit.Text = item("unit")
+    LoadItemChoices item
+    txtWarehouse.Text = CatalogDisplay(mLocations, CStr(item("warehouse")))
+    txtUnit.Text = CatalogDisplay(mUnits, CStr(item("unit")))
+    If txtWarehouse.ListCount = 0 Or txtUnit.ListCount = 0 Then
+        lblNotice.Caption = "Catalog not verified. PDF text retained; no SQL save."
+    Else
+        lblNotice.Caption = "Choose warehouse / item unit from SQL. No SQL save."
+    End If
     txtQty.Text = item("qty"): txtPrice.Text = item("price")
     txtAmount.Text = NumberText(ItemAmount(item))
     mAmountEdited = False
@@ -533,7 +576,7 @@ Private Function ApplyItem() As Boolean
         If CDec(qty) * CDec(validatedPrice) <> targetAmount Then Err.Raise vbObjectError + 1021, , "Amount cannot be represented exactly at the supported unit price precision."
         price = validatedPrice
     End If
-    warehouse = CleanField(txtWarehouse.Text, 100, True): unit = CleanField(txtUnit.Text, 40, True)
+    warehouse = CleanField(txtWarehouse.Text, 160, True): unit = CleanField(txtUnit.Text, 100, True)
     item("qty") = NumberText(qty): item("price") = NumberText(price)
     item("warehouse") = warehouse: item("unit") = unit
     ApplyItem = True
@@ -587,10 +630,25 @@ Private Sub cmdApply_Click()
     g = AutoDescriptionGlyph(txtDesc.Text)
     g = CleanField(txtSeri.Text, 20, False): g = CleanField(txtInvoice.Text, 30, False)
     RenderItems mSelected
-    lblNotice.Caption = "Validated in memory only. No voucher created."
+    lblNotice.Caption = "Reviewed only. Native voucher creation is not yet available."
     Exit Sub
 Failed:
     MsgBox Err.Description, vbExclamation
+End Sub
+
+Private Sub Form_Load()
+    lblVDate.Caption = DecodeUnicodeHex("004E006700E000790020006300681EE9006E0067002000741EEB")
+    lblIDate.Caption = DecodeUnicodeHex("004E006700E000790020006800F300610020011101A1006E")
+    lblSeri.Caption = DecodeUnicodeHex("004B00FD0020006800691EC70075")
+    lblInvoice.Caption = DecodeUnicodeHex("00531ED10020006800F300610020011101A1006E")
+    lblDesc.Caption = DecodeUnicodeHex("004400691EC5006E0020006700691EA30069")
+    lblWarehouse.Caption = DecodeUnicodeHex("004B0068006F0020006E00681EAD0070")
+    lblUnit.Caption = DecodeUnicodeHex("011000560054")
+    lblQty.Caption = DecodeUnicodeHex("00531ED10020006C01B001A11EE3006E0067")
+    lblPrice.Caption = DecodeUnicodeHex("011001A1006E00200067006900E1")
+    lblAmount.Caption = DecodeUnicodeHex("0054006800E0006E00680020007400691EC1006E")
+    cmdApply.Caption = DecodeUnicodeHex("004B00691EC3006D002000740072006100200070006800691EBF0075")
+    cmdClose.Caption = DecodeUnicodeHex("011000F3006E0067")
 End Sub
 
 Private Sub cmdClose_Click()

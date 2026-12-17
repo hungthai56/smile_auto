@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceivingBrowseDetail
-   Caption = "Smile BO v0.9.19 - Receiving Detail (read only)"
+   Caption = "Smile BO v0.9.20 - Receiving Detail (read only)"
    ClientWidth = 12360
    ClientHeight = 9060
    StartUpPosition = 2

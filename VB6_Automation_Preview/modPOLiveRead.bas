@@ -45,7 +45,7 @@ Private Function POSelect(ByVal cn As Object, ByVal sqlText As String, ByVal id 
     Exit Function
 Failed:
     diagnostic = SafeAdoDiagnostic(cn, Err.Number)
-    Err.Raise vbObjectError + 973, , "DIRECT SELECT v0.9.21 at " & stepName & ": " & diagnostic
+    Err.Raise vbObjectError + 973, , "DIRECT SELECT v0.9.22 at " & stepName & ": " & diagnostic
 End Function
 
 Public Function ReadPOHeader(ByVal cn As Object, ByVal id As Long) As Object
@@ -85,7 +85,8 @@ Public Function OpenPOReadConnection(ByVal dsn As String, ByVal db As String, By
     Set cn = CreateObject("ADODB.Connection")
     cn.ConnectionTimeout = 10
     cn.CommandTimeout = 20
-    cn.Mode = 1 ' read only pending verified native receiving and authorization
+    cn.Mode = 1
+    If StrComp(dsn, "SmileLocal", vbTextCompare) = 0 Then cn.Mode = 3 ' local test only; actual host checked below
     If configuredDSN Then
         cs = "Provider=MSDASQL;Extended Properties=""DSN=" & dsn & ";DATABASE=" & db & ";"";Persist Security Info=False;"
         cn.Open cs
@@ -98,7 +99,8 @@ Public Function OpenPOReadConnection(ByVal dsn As String, ByVal db As String, By
     Set rs = cn.Execute("SELECT DB_NAME() AS db_name")
     If rs.EOF Then Err.Raise vbObjectError + 963
     If StrComp(CStr(rs.Fields("db_name").Value), db, vbTextCompare) <> 0 Then Err.Raise vbObjectError + 964
-    rs.Close
+    rs.Close: Set rs = Nothing
+    If StrComp(dsn, "SmileLocal", vbTextCompare) = 0 Then RequireLocalTrialServer cn
     Set OpenPOReadConnection = cn
     Exit Function
 Failed:

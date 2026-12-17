@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceiptTrial
-   Caption = "Smile Auto v0.9.20 - Receipt editor"
+   Caption = "Smile Auto v0.9.21 - Receipt editor"
    ClientWidth = 14600
    ClientHeight = 8640
    StartUpPosition = 2
@@ -411,6 +411,22 @@ Begin VB.Form frmReceiptTrial
          Strikethrough = 0
       EndProperty
    End
+   Begin VB.CommandButton cmdNative
+      Left = 3700
+      Top = 7920
+      Width = 5000
+      Height = 480
+      Caption = "Nhap qua Smile BO"
+      BeginProperty Font
+         Name = "Segoe UI"
+         Size = 10
+         Charset = 0
+         Weight = 400
+         Underline = 0
+         Italic = 0
+         Strikethrough = 0
+      EndProperty
+   End
    Begin VB.CommandButton cmdClose
       Left = 11280
       Top = 7920
@@ -438,6 +454,7 @@ Private mItems As Collection
 Private mPO As String, mHotel As String, mVendor As String, mStatus As String
 Private mChanging As Boolean, mSelected As Long
 Private mAmountEdited As Boolean
+Private mOrderDate As String, mVendorGlyph As String
 Private mLocations As Collection
 Private mUnits As Collection
 
@@ -448,6 +465,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
     mPO = CStr(AutoPOId(d.OrderNo)): mHotel = hotel: mVendor = vendor: mStatus = status
     If Not ValidHotelCode(mHotel) Then Err.Raise vbObjectError + 1021, , "Invalid hotel."
     lblContext.Caption = "Receipt editor | PO " & mPO & " | " & mHotel & " | " & vendor & " - " & d.VendorUnicode & vbCrLf & "Original audit: " & AutoStatusText(status) & " | No SQL save."
+    mOrderDate = d.OrderDate: mVendorGlyph = d.VendorGlyph
     txtVDate.Text = d.OrderDate: txtIDate.Text = d.OrderDate
     txtDesc.Text = description: txtSeri.Text = seri: txtInvoice.Text = invoice
     lines = Split(d.RowsUnicode, vbCrLf)
@@ -457,6 +475,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
         Set item = CreateObject("Scripting.Dictionary")
         item.Add "name", CStr(f(1)): item.Add "unit", CStr(f(2)): item.Add "qty", CStr(f(3))
         item.Add "price", CStr(f(4)): item.Add "warehouse", CStr(f(6)): item.Add "code", ""
+        item.Add "originalUnit", CStr(f(2)): item.Add "originalWarehouse", CStr(f(6))
         If Not candidates Is Nothing Then
             If k + 1 <= candidates.Count Then
                 a = candidates.Item(k + 1)
@@ -468,6 +487,7 @@ Public Sub OpenTrial(ByRef d As TPurchaseDraft, ByVal candidates As Collection, 
     Next k
     LoadLocationChoices
     RenderItems 1
+    cmdNative.Enabled = (status <> "EXISTING_HISTORY")
     Me.Show vbModal
     Exit Sub
 Failed:
@@ -636,6 +656,29 @@ Failed:
     MsgBox Err.Description, vbExclamation
 End Sub
 
+Private Sub cmdNative_Click()
+    Dim item As Object, glyph As String, d As Date, result As String, rawWarehouse As String, rawUnit As String
+    On Error GoTo Failed
+    If Not ApplyItem() Then Exit Sub
+    d = ReceivingDate(txtVDate.Text): d = ReceivingDate(txtIDate.Text)
+    glyph = AutoDescriptionGlyph(txtDesc.Text)
+    For Each item In mItems
+        rawWarehouse = CStr(item("warehouse")): rawUnit = CStr(item("unit"))
+        If InStr(rawWarehouse, " | ") > 0 Then rawWarehouse = Mid$(rawWarehouse, InStr(rawWarehouse, " | ") + 3)
+        If InStr(rawUnit, " | ") > 0 Then rawUnit = Mid$(rawUnit, InStr(rawUnit, " | ") + 3)
+        If StrComp(rawWarehouse, CStr(item("originalWarehouse")), vbTextCompare) <> 0 Or StrComp(rawUnit, CStr(item("originalUnit")), vbTextCompare) <> 0 Then Err.Raise vbObjectError + 1140, , "Warehouse/unit edits are not transferred by this native bridge."
+    Next item
+    If MsgBox("Use the original signed-in Smile BO to receive this new PO? Confirm the same hotel. No automatic posting.", vbYesNo Or vbQuestion Or vbDefaultButton2) <> vbYes Then Exit Sub
+    cmdNative.Enabled = False
+    result = NativeReceive(CLng(mPO), mHotel, mVendor, mOrderDate, mVendorGlyph, txtVDate.Text, txtIDate.Text, glyph, CleanField(txtSeri.Text, 20, False), CleanField(txtInvoice.Text, 30, False), mItems)
+    lblNotice.Caption = result
+    MsgBox result, vbInformation
+    Exit Sub
+Failed:
+    lblNotice.Caption = Err.Description
+    MsgBox Err.Description, vbExclamation
+End Sub
+
 Private Sub Form_Load()
     lblVDate.Caption = DecodeUnicodeHex("004E006700E000790020006300681EE9006E0067002000741EEB")
     lblIDate.Caption = DecodeUnicodeHex("004E006700E000790020006800F300610020011101A1006E")
@@ -649,6 +692,7 @@ Private Sub Form_Load()
     lblAmount.Caption = DecodeUnicodeHex("0054006800E0006E00680020007400691EC1006E")
     cmdApply.Caption = DecodeUnicodeHex("004B00691EC3006D002000740072006100200070006800691EBF0075")
     cmdClose.Caption = DecodeUnicodeHex("011000F3006E0067")
+    cmdNative.Caption = DecodeUnicodeHex("004E0068001EAD0070002000710075006100200053006D0069006C006500200042004F")
 End Sub
 
 Private Sub cmdClose_Click()

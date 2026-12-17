@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmListOfReceiving
-   Caption = "Smile BO v0.9.20 - List Of Receiving"
+   Caption = "Smile BO v0.9.21 - List Of Receiving"
    ClientWidth = 12840
    ClientHeight = 9480
    StartUpPosition = 2
@@ -488,6 +488,7 @@ Private Sub OpenAutoReceiving(ByVal multiple As Boolean)
     Unload frmAutoReceiving
     DraftReady = False
     RefreshSessionStatus
+    If SQLSessionOpen() Then cmdSearch_Click
 End Sub
 Private Sub cmdImportPO_Click()
     OpenAutoReceiving False

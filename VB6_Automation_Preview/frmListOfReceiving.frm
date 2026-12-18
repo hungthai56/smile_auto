@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmListOfReceiving
-   Caption = "Smile BO v0.9.22 - List Of Receiving"
+   Caption = "Smile BO v0.9.23 - List Of Receiving"
    ClientWidth = 12840
    ClientHeight = 9480
    StartUpPosition = 2
@@ -260,6 +260,23 @@ Begin VB.Form frmListOfReceiving
          Strikethrough = 0
       EndProperty
    End
+   Begin VB.CommandButton cmdDeleteTrial
+      Left = 8400
+      Top = 7980
+      Width = 1800
+      Height = 540
+      Caption = "Delete trial"
+      Enabled = 0
+      BeginProperty Font
+         Name = "Segoe UI"
+         Size = 10
+         Charset = 0
+         Weight = 400
+         Underline = 0
+         Italic = 0
+         Strikethrough = 0
+      EndProperty
+   End
    Begin VB.CommandButton cmdClose
       Left = 10440
       Top = 7980
@@ -345,6 +362,8 @@ Private Sub Form_Load()
     cboSource.AddItem "All sources"
     cboSource.AddItem "Temporary"
     cboSource.AddItem "Official table"
+    cboSource.AddItem DecodeUnicodeHex("0050006800691EBF00750020007400681EED0020006C006F00630061006C")
+    cmdDeleteTrial.Caption = DecodeUnicodeHex("005800F3006100200070006800691EBF00750020007400681EED")
     cboSource.ListIndex = 0
     mLoading = False
     RefreshSessionStatus
@@ -355,6 +374,7 @@ Private Sub ClearList()
     lstReceipts.Clear
     txtSelected.Text = ""
     cmdEdit.Enabled = False
+    cmdDeleteTrial.Enabled = False
     lblCount.Caption = "Search / Load to refresh."
 End Sub
 Private Sub RefreshSessionStatus()
@@ -412,6 +432,7 @@ Private Sub cmdSearch_Click()
         Case 0: source = "ALL"
         Case 1: source = "TEMP"
         Case 2: source = "OFFICIAL"
+        Case 3: source = "TRIAL"
         Case Else: Err.Raise vbObjectError + 981, , "Select voucher source."
     End Select
     Set cn = CurrentSQLConnection()
@@ -440,12 +461,14 @@ End Sub
 Private Sub lstReceipts_Click()
     Dim row As Variant
     cmdEdit.Enabled = False
+    cmdDeleteTrial.Enabled = False
     txtSelected.Text = ""
     If mRows Is Nothing Then Exit Sub
     If lstReceipts.ListIndex < 0 Then Exit Sub
     row = mRows.Item(lstReceipts.ListIndex + 1)
     txtSelected.Text = CStr(row(2)) & vbCrLf & "Period: " & CStr(row(5)) & " | " & CStr(row(4))
     cmdEdit.Enabled = Not mBusy And SQLSessionOpen()
+    cmdDeleteTrial.Enabled = cmdEdit.Enabled And CBool(row(7))
 End Sub
 Private Sub lstReceipts_DblClick()
     If cmdEdit.Enabled Then cmdEdit_Click
@@ -466,6 +489,28 @@ Private Sub cmdEdit_Click()
 Failed:
     MsgBox Err.Description, vbExclamation
 End Sub
+Private Sub cmdDeleteTrial_Click()
+    Dim row As Variant, voucher As String
+    If mBusy Or Not cmdDeleteTrial.Enabled Then Exit Sub
+    On Error GoTo Failed
+    If mRows Is Nothing Then Exit Sub
+    If lstReceipts.ListIndex < 0 Then Exit Sub
+    row = mRows.Item(lstReceipts.ListIndex + 1)
+    If Not CBool(row(7)) Or CStr(row(0)) <> "TEMP" Or mHotel <> SessionHotel() Then Exit Sub
+    If MsgBox(DecodeUnicodeHex("005800F3006100200070006800691EBF00750020007400681EED0020006C006F00630061006C") & " " & CStr(row(6)) & "?", vbYesNo Or vbQuestion Or vbDefaultButton2) <> vbYes Then Exit Sub
+    mBusy = True: cmdDeleteTrial.Enabled = False: cmdSearch.Enabled = False
+    voucher = DeleteLocalReceiptTrial(mHotel, CStr(row(1)), CStr(row(6)))
+    MsgBox DecodeUnicodeHex("011000E30020007800F300610020007600E00020006B00691EC3006D00200074007200610020006C1EA10069002000740072006F006E0067002000530051004C003A") & " " & voucher, vbInformation
+    mBusy = False
+    cmdSearch_Click
+    Exit Sub
+Failed:
+    mBusy = False
+    MsgBox Err.Description, vbExclamation
+    RefreshSessionStatus
+    lstReceipts_Click
+End Sub
+
 Private Sub txtFrom_Change()
     If Not mLoading Then ClearList
 End Sub

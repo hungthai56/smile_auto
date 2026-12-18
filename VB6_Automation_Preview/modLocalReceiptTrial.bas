@@ -67,7 +67,9 @@ Public Function SaveLocalReceiptTrial(ByVal po As Long, ByVal hotel As String, B
     q = q & "BEGIN TRY" & vbCrLf
     q = q & "BEGIN TRANSACTION;" & vbCrLf
     q = q & "IF DB_NAME()<>N'SMILE_BO' OR UPPER(ISNULL(CONVERT(nvarchar(128),SERVERPROPERTY('MachineName')),N''))<>UPPER(@machine) OR UPPER(ISNULL(CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')),N''))<>N'SQLEXPRESS' OR ISNULL(CONVERT(int,SERVERPROPERTY('IsClustered')),1)<>0 THROW 51001,'Not the local SQLEXPRESS instance.',1;" & vbCrLf
+    q = q & "IF ISNULL(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION'),0)<>1 THROW 51023,'Local metadata visibility required.',1;" & vbCrLf
     q = q & "IF EXISTS (SELECT 1 FROM sys.triggers WHERE is_disabled=0 AND parent_id IN (OBJECT_ID('dbo.tmpReceivingHeader'),OBJECT_ID('dbo.tmpReceivingDetail'),OBJECT_ID('dbo.ReceivingInvoice'))) THROW 51002,'Enabled receipt-table trigger: inspect before trial.',1;" & vbCrLf
+    q = q & "IF EXISTS (SELECT 1 FROM dbo.tmpReceivingHeader h JOIN dbo.tmpReceivingDetail d ON d.CheckNo=h.VSeq WHERE h.HotelID=@hotel AND h.VNo LIKE 'LT-%' AND h.PUser='TST' AND d.IPONo=@po AND d.HotelID=@hotel) THROW 51024,'Existing local trial for this PO. Delete it in the trial list first.',1;" & vbCrLf
     q = q & "IF (SELECT COUNT(*) FROM dbo.tmpPO WITH(UPDLOCK,HOLDLOCK) WHERE POID=@po)=0 OR (SELECT COUNT(*) FROM dbo.tmpPO WHERE POID=@po)<>1 THROW 51003,'PO missing or ambiguous.',1;" & vbCrLf
     q = q & "IF NOT EXISTS(SELECT 1 FROM dbo.tmpPO WHERE POID=@po AND HotelID=@hotel AND VendorCode=@vendor AND CONVERT(date,PODate)=@orderDate) THROW 51004,'PO context mismatch.',1;" & vbCrLf
     q = q & "IF (SELECT COUNT(*) FROM @wanted)=0 OR (SELECT COUNT(*) FROM dbo.tmpPODtl WHERE POID=@po AND HotelID=@hotel)<>(SELECT COUNT(*) FROM @wanted) THROW 51005,'Incomplete PO mapping.',1;" & vbCrLf
@@ -125,8 +127,17 @@ Public Function SaveLocalReceiptTrial(ByVal po As Long, ByVal hotel As String, B
     If rs.EOF Then Err.Raise vbObjectError + 1150, , "No SQL confirmation."
     voucher = RcvField(rs, "VoucherNo"): seq = RcvField(rs, "SeqText"): rowCount = RcvField(rs, "Lines")
     rs.Close: Set rs = Nothing
-    If Left$(voucher, 3) <> "LT-" Or rowCount <> CStr(items.Count) Then Err.Raise vbObjectError + 1150, , "Unexpected SQL confirmation."
-    SaveLocalReceiptTrial = "LOCAL SQL COMMITTED: " & voucher & " | VSeq " & seq & " | Lines " & rowCount & vbCrLf & "Test receipt only. PO counters unchanged. Do not post or delete with native Smile."
+    If Not ValidLocalTrialNumber(voucher) Or rowCount <> CStr(items.Count) Then Err.Raise vbObjectError + 1150, , "Unexpected SQL confirmation."
+    ' A second SELECT after COMMIT confirms persistence, not just in-transaction results.
+    Set rs = cn.Execute("SELECT COUNT(*) AS n FROM dbo.tmpReceivingHeader WHERE VSeq=" & LocalTrialSequence(seq) & " AND VNo=" & TrialText(voucher) & " AND HotelID=" & TrialText(hotel) & " AND PUser='TST' AND LEFT(VDesc,13)='[LOCAL TEST] '")
+    If rs.EOF Then Err.Raise vbObjectError + 1150, , "Committed header readback unavailable."
+    If RcvField(rs, "n") <> "1" Then Err.Raise vbObjectError + 1150, , "Committed header readback mismatch."
+    rs.Close: Set rs = Nothing
+    Set rs = cn.Execute("SELECT (SELECT COUNT(*) FROM dbo.tmpReceivingDetail WHERE CheckNo=" & LocalTrialSequence(seq) & " AND HotelID=" & TrialText(hotel) & " AND Cashier='TST') AS Lines,(SELECT COUNT(*) FROM dbo.ReceivingInvoice WHERE VSeq=" & LocalTrialSequence(seq) & " AND HotelID=" & TrialText(hotel) & " AND VNo=" & TrialText(voucher) & ") AS Invoices")
+    If rs.EOF Then Err.Raise vbObjectError + 1150, , "Committed details readback unavailable."
+    If RcvField(rs, "Lines") <> rowCount Or RcvField(rs, "Invoices") <> "1" Then Err.Raise vbObjectError + 1150, , "Committed details readback mismatch."
+    rs.Close: Set rs = Nothing
+    SaveLocalReceiptTrial = "LOCAL SQL COMMITTED: " & voucher & " | VSeq " & seq & " | Lines " & rowCount & vbCrLf & "Verified after commit. PO counters unchanged. Delete via local trial list only; do not post."
     Exit Function
 Failed:
     why = Err.Description
@@ -139,4 +150,79 @@ Failed:
     End If
     On Error GoTo 0
     Err.Raise vbObjectError + 1150, , why
+End Function
+
+
+Public Function ValidLocalTrialNumber(ByVal voucher As String) As Boolean
+    If Len(voucher) <> 19 Or Left$(voucher, 3) <> "LT-" Then Exit Function
+    ValidLocalTrialNumber = Not (UCase$(Mid$(voucher, 4)) Like "*[!0-9A-F]*")
+End Function
+
+Private Function LocalTrialSequence(ByVal seq As String) As String
+    If Len(seq) < 1 Or Len(seq) > 19 Or seq Like "*[!0-9]*" Or Left$(seq, 1) = "0" Then Err.Raise vbObjectError + 1151, , "Invalid trial sequence."
+    If Len(seq) = 19 And StrComp(seq, "9223372036854775807", vbBinaryCompare) > 0 Then Err.Raise vbObjectError + 1151, , "Invalid trial sequence."
+    LocalTrialSequence = seq
+End Function
+
+' Only remove synthetic LT- rows created by our own local persistence experiment.
+' Never call the native reversal routines: they would decrement PO counters.
+Public Function DeleteLocalReceiptTrial(ByVal hotel As String, ByVal seq As String, ByVal voucher As String) As String
+    Dim cn As Object, rs As Object, q As String, why As String, dispatched As Boolean
+    On Error GoTo Failed
+    If Not ValidHotelCode(hotel) Or Not ValidLocalTrialNumber(voucher) Then Err.Raise vbObjectError + 1151, , "Invalid local trial selection."
+    seq = LocalTrialSequence(seq)
+    If Not SQLSessionOpen() Then Err.Raise vbObjectError + 1151, , "Connect SmileLocal."
+    If SessionDSN() <> "SmileLocal" Or SessionHotel() <> hotel Then Err.Raise vbObjectError + 1151, , "Local session / hotel mismatch."
+    Set cn = CurrentSQLConnection()
+    RequireLocalTrialServer cn
+    q = "DECLARE @seq bigint=" & seq & ",@hotel varchar(30)=" & TrialText(hotel) & ",@vno varchar(20)=" & TrialText(voucher) & ",@machine nvarchar(128)=" & TrialText(Environ$("COMPUTERNAME")) & ";" & vbCrLf
+    q = q & "IF @@TRANCOUNT<>0 THROW 51100,'Unexpected transaction.',1;" & vbCrLf
+    q = q & "SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 10000;" & vbCrLf
+    q = q & "BEGIN TRY BEGIN TRANSACTION;" & vbCrLf
+    q = q & "IF DB_NAME()<>N'SMILE_BO' OR UPPER(ISNULL(CONVERT(nvarchar(128),SERVERPROPERTY('MachineName')),N''))<>UPPER(@machine) OR UPPER(ISNULL(CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')),N''))<>N'SQLEXPRESS' OR ISNULL(CONVERT(int,SERVERPROPERTY('IsClustered')),1)<>0 THROW 51101,'Not the local SQLEXPRESS instance.',1;" & vbCrLf
+    q = q & "IF ISNULL(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION'),0)<>1 THROW 51102,'Local metadata visibility required.',1;" & vbCrLf
+    q = q & "IF EXISTS(SELECT 1 FROM sys.triggers WHERE is_disabled=0 AND parent_id IN (OBJECT_ID('dbo.tmpReceivingHeader'),OBJECT_ID('dbo.tmpReceivingDetail'),OBJECT_ID('dbo.ReceivingInvoice'))) THROW 51103,'Enabled receipt trigger; restore backup instead.',1;" & vbCrLf
+    q = q & "IF EXISTS(SELECT 1 FROM sys.foreign_keys WHERE delete_referential_action<>0 AND referenced_object_id IN (OBJECT_ID('dbo.tmpReceivingHeader'),OBJECT_ID('dbo.tmpReceivingDetail'),OBJECT_ID('dbo.ReceivingInvoice'))) THROW 51104,'Cascade action exists; restore backup instead.',1;" & vbCrLf
+    q = q & "IF (SELECT COUNT(*) FROM dbo.tmpReceivingHeader WITH(UPDLOCK,HOLDLOCK) WHERE VSeq=@seq)<>1 OR (SELECT COUNT(*) FROM dbo.tmpReceivingHeader WHERE VSeq=@seq AND HotelID=@hotel AND VNo=@vno AND PUser='TST' AND LEFT(VDesc,13)='[LOCAL TEST] ')<>1 THROW 51105,'Not a uniquely marked local trial.',1;" & vbCrLf
+    q = q & "IF EXISTS(SELECT 1 FROM dbo.ReceivingHeader WITH(UPDLOCK,HOLDLOCK) WHERE VSeq=@seq OR VNo=@vno) OR EXISTS(SELECT 1 FROM dbo.ReceivingDetail WITH(UPDLOCK,HOLDLOCK) WHERE CheckNo=@seq) THROW 51106,'Official receipt conflict; deletion blocked.',1;" & vbCrLf
+    q = q & "DECLARE @n int=(SELECT COUNT(*) FROM dbo.tmpReceivingDetail WITH(UPDLOCK,HOLDLOCK) WHERE CheckNo=@seq);" & vbCrLf
+    q = q & "IF @n<1 OR @n>100 OR (SELECT COUNT(*) FROM dbo.tmpReceivingDetail WHERE CheckNo=@seq AND HotelID=@hotel AND Cashier='TST')<>@n THROW 51107,'Mixed or missing trial details.',1;" & vbCrLf
+    q = q & "IF (SELECT COUNT(*) FROM dbo.ReceivingInvoice WITH(UPDLOCK,HOLDLOCK) WHERE VSeq=@seq)<>1 OR (SELECT COUNT(*) FROM dbo.ReceivingInvoice WHERE VSeq=@seq AND HotelID=@hotel AND VNo=@vno)<>1 THROW 51108,'Invoice scope mismatch.',1;" & vbCrLf
+    q = q & "IF EXISTS(SELECT 1 FROM dbo.RCVCheck WITH(UPDLOCK,HOLDLOCK) WHERE VNo=@vno) THROW 51109,'Receipt check exists; deletion blocked.',1;" & vbCrLf
+    q = q & "IF EXISTS(SELECT 1 FROM dbo.InvTrnInfo i WITH(UPDLOCK,HOLDLOCK) JOIN dbo.tmpReceivingDetail d ON i.ITrnSeq=d.ITrnSeq WHERE d.CheckNo=@seq AND i.TrnType='R') THROW 51110,'Receipt transaction info exists; deletion blocked.',1;" & vbCrLf
+    q = q & "DELETE FROM dbo.tmpReceivingDetail WHERE CheckNo=@seq AND HotelID=@hotel AND Cashier='TST'; IF @@ROWCOUNT<>@n THROW 51111,'Detail deletion count mismatch.',1;" & vbCrLf
+    q = q & "DELETE FROM dbo.ReceivingInvoice WHERE VSeq=@seq AND HotelID=@hotel AND VNo=@vno; IF @@ROWCOUNT<>1 THROW 51112,'Invoice deletion count mismatch.',1;" & vbCrLf
+    q = q & "DELETE FROM dbo.tmpReceivingHeader WHERE VSeq=@seq AND HotelID=@hotel AND VNo=@vno AND PUser='TST' AND LEFT(VDesc,13)='[LOCAL TEST] '; IF @@ROWCOUNT<>1 THROW 51113,'Header deletion count mismatch.',1;" & vbCrLf
+    q = q & "IF EXISTS(SELECT 1 FROM dbo.tmpReceivingHeader WHERE VSeq=@seq) OR EXISTS(SELECT 1 FROM dbo.tmpReceivingDetail WHERE CheckNo=@seq) OR EXISTS(SELECT 1 FROM dbo.ReceivingInvoice WHERE VSeq=@seq) THROW 51114,'Trial remains; rolling back.',1;" & vbCrLf
+    q = q & "COMMIT TRANSACTION; SELECT @vno AS DeletedVoucher;" & vbCrLf
+    q = q & "END TRY BEGIN CATCH IF XACT_STATE()<>0 ROLLBACK TRANSACTION; THROW; END CATCH;" & vbCrLf
+    dispatched = True
+    Set rs = cn.Execute(q)
+    Do While Not rs Is Nothing
+        If rs.State = 1 Then
+            If rs.Fields.Count = 1 Then Exit Do
+        End If
+        Set rs = rs.NextRecordset
+    Loop
+    If rs Is Nothing Then Err.Raise vbObjectError + 1151, , "No deletion confirmation."
+    If rs.EOF Then Err.Raise vbObjectError + 1151, , "No deletion confirmation."
+    If RcvField(rs, "DeletedVoucher") <> voucher Then Err.Raise vbObjectError + 1151, , "Deletion confirmation mismatch."
+    rs.Close: Set rs = Nothing
+    Set rs = cn.Execute("SELECT (SELECT COUNT(*) FROM dbo.tmpReceivingHeader WHERE VSeq=" & seq & ")+(SELECT COUNT(*) FROM dbo.tmpReceivingDetail WHERE CheckNo=" & seq & ")+(SELECT COUNT(*) FROM dbo.ReceivingInvoice WHERE VSeq=" & seq & ") AS n")
+    If rs.EOF Then Err.Raise vbObjectError + 1151, , "Deletion readback unavailable."
+    If RcvField(rs, "n") <> "0" Then Err.Raise vbObjectError + 1151, , "Deletion readback mismatch."
+    rs.Close
+    DeleteLocalReceiptTrial = voucher
+    Exit Function
+Failed:
+    why = Err.Description
+    On Error Resume Next
+    If Not rs Is Nothing Then rs.Close
+    If dispatched Then
+        If Not cn Is Nothing Then cn.Execute "IF @@TRANCOUNT>0 ROLLBACK TRANSACTION;"
+        CloseSQLSession
+        why = why & " | Reconnect and check this trial before retrying."
+    End If
+    On Error GoTo 0
+    Err.Raise vbObjectError + 1151, , why
 End Function

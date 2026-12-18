@@ -1,6 +1,6 @@
 VERSION 5.00
 Begin VB.Form frmReceiptTrial
-   Caption = "Smile Auto v0.9.22 - Receipt editor"
+   Caption = "Smile Auto v0.9.23 - Receipt editor"
    ClientWidth = 14600
    ClientHeight = 8640
    StartUpPosition = 2
@@ -676,6 +676,7 @@ Private Sub cmdSaveLocal_Click()
     report = SaveLocalReceiptTrial(CLng(mPO), mHotel, mVendor, mOrderDate, mVendorGlyph, d, id, glyph, seri, invoice, mItems)
     lblNotice.Caption = report
     MsgBox report, vbInformation
+    Me.Hide
     Exit Sub
 Failed:
     lblNotice.Caption = Err.Description

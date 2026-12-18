@@ -88,10 +88,12 @@ Public Function ReadReceivingList(ByVal cn As Object, ByVal hotel As String, ByV
     On Error GoTo Failed
     limited = False: scanned = 0
     If fromDay > toDay Or DateDiff("d", fromDay, toDay) > 365 Then Err.Raise vbObjectError + 981, , "Date range must be 1 to 366 days."
-    If source <> "ALL" And source <> "TEMP" And source <> "OFFICIAL" Then Err.Raise vbObjectError + 981, , "Invalid source."
+    If source <> "ALL" And source <> "TEMP" And source <> "OFFICIAL" And source <> "TRIAL" Then Err.Raise vbObjectError + 981, , "Invalid source."
     criteria = " WHERE HotelID=" & HotelLiteral(hotel) & " AND VDate>=CONVERT(datetime,'" & Format$(fromDay, "yyyymmdd") & "',112) AND VDate<CONVERT(datetime,'" & Format$(DateAdd("d", 1, toDay), "yyyymmdd") & "',112)"
     If source = "ALL" Then
         q = HeaderBranch("TEMP", criteria) & " UNION ALL " & HeaderBranch("OFFICIAL", criteria)
+    ElseIf source = "TRIAL" Then
+        q = HeaderBranch("TEMP", criteria & " AND VNo LIKE 'LT-%' AND PUser='TST' AND LEFT(VDesc,13)='[LOCAL TEST] '")
     Else
         q = HeaderBranch(source, criteria)
     End If
@@ -106,7 +108,7 @@ Public Function ReadReceivingList(ByVal cn As Object, ByVal hotel As String, ByV
         vendor = RcvDisplay(rs, "VendorName")
         If Len(vendorFilter) = 0 Or InStr(1, vendor, vendorFilter, vbTextCompare) > 0 Or InStr(1, RcvField(rs, "VendorCode"), vendorFilter, vbTextCompare) > 0 Then
             rowText = RcvField(rs, "VDate") & " | " & src & " | " & RcvField(rs, "VNo") & " | " & vendor & " | " & RcvField(rs, "TotalAmountVN")
-            result.Add Array(src, seq, OneLine(rowText), vendor, RcvDisplay(rs, "VDesc"), RcvField(rs, "VPeriod"))
+            result.Add Array(src, seq, OneLine(rowText), vendor, RcvDisplay(rs, "VDesc"), RcvField(rs, "VPeriod"), RcvField(rs, "VNo"), (src = "TEMP" And ValidLocalTrialNumber(RcvField(rs, "VNo")) And RcvField(rs, "PUser") = "TST" And Left$(RcvField(rs, "VDesc"), 13) = "[LOCAL TEST] "))
         End If
         rs.MoveNext
     Loop
